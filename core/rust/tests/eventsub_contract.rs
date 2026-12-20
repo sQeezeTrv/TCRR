@@ -108,7 +108,7 @@ fn chat_notification_sanitizes_display_name_and_message_newlines() {
             broadcaster_id: "100".into(),
             chatter_id: "200".into(),
             login: "viewer_login".into(),
-            display_name: "Viewer   Name".into(),
+            display_name: "Viewer  Name".into(),
             color: "#123456".into(),
             badges: vec![
                 vec!["subscriber".into(), "12".into(), "6".into()],
