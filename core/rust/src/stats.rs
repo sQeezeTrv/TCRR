@@ -1,10 +1,13 @@
 //! Persistent local stream analytics corresponding to `gui/stream_stats.py`.
 use serde::{Deserialize, Serialize};
 use std::{
-    fs,
-    path::PathBuf,
+    fs::{self, OpenOptions},
+    io::Write,
+    path::{Path, PathBuf},
     time::{Instant, SystemTime, UNIX_EPOCH},
 };
+
+const SCHEMA_VERSION: u32 = 1;
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Sample {
@@ -34,8 +37,10 @@ pub struct StreamSession {
     #[serde(default)]
     pub chatters: Option<u64>,
 }
-#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+#[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct StreamStats {
+    #[serde(default)]
+    schema_version: u32,
     pub sessions: Vec<StreamSession>,
     pub followers_last: Option<u64>,
     current: Option<StreamSession>,
@@ -47,6 +52,26 @@ pub struct StreamStats {
     dirty: bool,
     #[serde(skip)]
     last_saved: Option<Instant>,
+    #[serde(skip)]
+    persistence_enabled: bool,
+}
+
+impl Default for StreamStats {
+    fn default() -> Self {
+        Self {
+            schema_version: SCHEMA_VERSION,
+            sessions: Vec::new(),
+            followers_last: None,
+            current: None,
+            current_id: String::new(),
+            last_game: String::new(),
+            game_since: 0,
+            last_sample: 0,
+            dirty: false,
+            last_saved: None,
+            persistence_enabled: true,
+        }
+    }
 }
 
 fn now() -> i64 {
@@ -61,13 +86,59 @@ fn storage_file() -> PathBuf {
 
 impl StreamStats {
     pub fn load() -> Self {
-        fs::read(storage_file())
-            .ok()
-            .and_then(|b| serde_json::from_slice(&b).ok())
-            .unwrap_or_default()
-    }
-    pub fn save(&self) -> Result<(), String> {
         let path = storage_file();
+        match Self::load_from_path(&path) {
+            Ok(stats) => stats,
+            Err(error) => {
+                eprintln!("Не удалось загрузить stream_stats.json; исходная история сохранена, запись статистики отключена: {error}");
+                Self {
+                    persistence_enabled: false,
+                    ..Self::default()
+                }
+            }
+        }
+    }
+
+    fn load_from_path(path: &Path) -> Result<Self, String> {
+        let bytes = match fs::read(path) {
+            Ok(bytes) => bytes,
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+                return Ok(Self::default());
+            }
+            Err(error) => return Err(format!("ошибка чтения: {error}")),
+        };
+        let mut stats: Self = serde_json::from_slice(&bytes)
+            .map_err(|error| format!("некорректный JSON: {error}"))?;
+        if stats.schema_version > SCHEMA_VERSION {
+            return Err(format!(
+                "неподдерживаемая версия схемы {} (поддерживается {})",
+                stats.schema_version, SCHEMA_VERSION
+            ));
+        }
+        if stats.schema_version == 0 {
+            let backup = path.with_file_name("stream_stats.json.pre-v1.bak");
+            if !backup.exists() {
+                let mut file = OpenOptions::new()
+                    .write(true)
+                    .create_new(true)
+                    .open(&backup)
+                    .map_err(|error| format!("не удалось создать резервную копию {}: {error}", backup.display()))?;
+                file.write_all(&bytes)
+                    .map_err(|error| format!("не удалось записать резервную копию: {error}"))?;
+                file.sync_all()
+                    .map_err(|error| format!("не удалось синхронизировать резервную копию: {error}"))?;
+            }
+            stats.schema_version = SCHEMA_VERSION;
+            stats.persistence_enabled = true;
+            stats.save_to_path(path)?;
+        }
+        stats.persistence_enabled = true;
+        stats.dirty = false;
+        stats.last_saved = None;
+        Ok(stats)
+    }
+
+    fn save_to_path(&self, path: &Path) -> Result<(), String> {
         if let Some(parent) = path.parent() {
             fs::create_dir_all(parent).map_err(|e| e.to_string())?;
         }
@@ -75,6 +146,13 @@ impl StreamStats {
         let tmp = path.with_extension("json.tmp");
         fs::write(&tmp, bytes).map_err(|e| e.to_string())?;
         fs::rename(tmp, path).map_err(|e| e.to_string())
+    }
+
+    pub fn save(&self) -> Result<(), String> {
+        if !self.persistence_enabled {
+            return Err("сохранение отключено: файл статистики не прошёл проверку или миграцию".into());
+        }
+        self.save_to_path(&storage_file())
     }
     pub fn update_stream(
         &mut self,
