@@ -50,7 +50,7 @@ start/stop and Twitch connection states (`starting`, `connecting`, `connected`,
 `reconnecting`). `RustBotRunner` consumes these events, exposes recording count
 and `runtime_status`, and keeps human-readable logs separate with a legacy text
 parser as a fallback. The PySide6 controller and dashboard now display the
-connection state; the status returns to `stopped` when the child exits.
+connection state; the status returns to `stopped` when the child exits. OAuth requests from the GUI are deduplicated while a role is already being authorized, and both bot and owner account IDs/logins are checked before a token is persisted. When `TWITCH_AUTO_SAVE_IDS` is enabled, the resolved role ID and login are written back to `.env`.
 
 This is the first working Rust-process-to-GUI event bridge, not full parity with
 the former Python runner. The GUI still uses Python for settings, configuration
