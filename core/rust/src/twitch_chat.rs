@@ -648,7 +648,7 @@ pub async fn run(settings: Settings) -> Result<(), String> {
                     }
                     continue;
                 }
-        };
+            };
         let (session_id, keepalive_timeout_seconds) = welcome;
         if needs_subscription {
             if let Err(error) = bot_helix
