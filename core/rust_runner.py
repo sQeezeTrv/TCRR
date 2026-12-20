@@ -100,7 +100,7 @@ class RustBotRunner:
             proc = subprocess.Popen(
                 [str(binary), "run-bot"],
                 cwd=str(core.BASE_DIR),
-                stdin=subprocess.DEVNULL,
+                stdin=subprocess.PIPE,
                 creationflags=subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0,
                 stdout=subprocess.PIPE,
                 stderr=subprocess.STDOUT,
