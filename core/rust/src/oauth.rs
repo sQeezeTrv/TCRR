@@ -47,6 +47,10 @@ impl From<reqwest::Error> for OAuthError {
 pub struct TwitchOAuth {
     http: Client,
     base_url: String,
+    device_poll_interval: Option<Duration>,
+    device_slow_down: Duration,
+    device_expiry: Option<Duration>,
+    open_browser: bool,
 }
 impl Default for TwitchOAuth {
     fn default() -> Self {
@@ -61,12 +65,36 @@ impl TwitchOAuth {
                 .build()
                 .expect("reqwest client"),
             base_url: "https://id.twitch.tv".into(),
+            device_poll_interval: None,
+            device_slow_down: Duration::from_secs(5),
+            device_expiry: None,
+            open_browser: true,
         }
     }
 
     /// Override Twitch API origin for deterministic local integration tests.
     pub fn with_api_base(mut self, base: impl Into<String>) -> Self {
         self.base_url = base.into().trim_end_matches('/').to_string();
+        self
+    }
+
+    /// Configure short, deterministic timings for Device Code integration tests.
+    /// Production defaults remain Twitch-provided intervals and expiry values.
+    pub fn with_device_poll_timing(
+        mut self,
+        poll_interval: Duration,
+        slow_down_increment: Duration,
+        expiry: Duration,
+    ) -> Self {
+        self.device_poll_interval = Some(poll_interval);
+        self.device_slow_down = slow_down_increment;
+        self.device_expiry = Some(expiry);
+        self
+    }
+
+    /// Disable launching an external browser (for headless integration tests).
+    pub fn without_browser(mut self) -> Self {
+        self.open_browser = false;
         self
     }
 
@@ -147,12 +175,18 @@ impl TwitchOAuth {
             payload["verification_uri"].as_str().unwrap_or(""),
             payload["user_code"].as_str().unwrap_or("")
         ));
-        open_verification_page(payload["verification_uri"].as_str().unwrap_or(""));
-        let mut interval = payload["interval"].as_u64().unwrap_or(5).max(1);
-        let deadline = Instant::now()
-            + Duration::from_secs(payload["expires_in"].as_u64().unwrap_or(600).max(30));
+        if self.open_browser {
+            open_verification_page(payload["verification_uri"].as_str().unwrap_or(""));
+        }
+        let mut interval = self.device_poll_interval.unwrap_or_else(|| {
+            Duration::from_secs(payload["interval"].as_u64().unwrap_or(5).max(1))
+        });
+        let expiry = self.device_expiry.unwrap_or_else(|| {
+            Duration::from_secs(payload["expires_in"].as_u64().unwrap_or(600).max(30))
+        });
+        let deadline = Instant::now() + expiry;
         while Instant::now() < deadline {
-            sleep(Duration::from_secs(interval)).await;
+            sleep(interval).await;
             let response = self
                 .http
                 .post(format!("{}{}", self.base_url, "/oauth2/token"))
@@ -213,7 +247,7 @@ impl TwitchOAuth {
                 .to_lowercase();
             match error.as_str() {
                 "authorization_pending" => {}
-                "slow_down" => interval += 5,
+                "slow_down" => interval += self.device_slow_down,
                 "expired_token" | "access_denied" | "unsupported_grant_type" => {
                     return Err(OAuthError(format!(
                         "Twitch Device Code authorization failed: {error}."
