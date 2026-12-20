@@ -176,10 +176,13 @@ impl BotSupervisor {
             let started = Instant::now();
             let mut child = tokio::process::Command::new(&self.executable)
                 .arg("run-bot")
-                .stdin(Stdio::null())
+                .stdin(Stdio::piped())
                 .stdout(Stdio::inherit())
                 .stderr(Stdio::inherit())
                 .spawn()?;
+            // Keep the child's stdin open while the supervisor is alive; EOF
+            // is reserved for an unexpected supervisor/GUI process exit.
+            let _stdin_guard = child.stdin.take();
             let status = tokio::select! {
                 result = child.wait() => result?,
                 signal = &mut shutdown => {
