@@ -226,14 +226,15 @@ fn validate_authorization_identity(
             expected_id.trim()
         ));
     }
-    let expected_login = expected_login
-        .trim()
-        .trim_start_matches('@')
-        .to_lowercase();
+    let expected_login = expected_login.trim().trim_start_matches('@').to_lowercase();
     if !expected_login.is_empty() && login != expected_login {
         return Err(format!(
             "OAuth {role}: ожидался логин «{expected_login}», получен «{}»",
-            if login.is_empty() { "не указан" } else { &login }
+            if login.is_empty() {
+                "не указан"
+            } else {
+                &login
+            }
         ));
     }
     Ok((user_id, login))
@@ -301,7 +302,9 @@ async fn authorize_role(role: String, settings: Settings) {
                     values.insert(login_key.into(), login.clone());
                 }
                 if let Err(error) = crate::config::save_env_values(&values) {
-                    runtime_error!("OAuth {role}: токен сохранён, но настройки не обновлены: {error}");
+                    runtime_error!(
+                        "OAuth {role}: токен сохранён, но настройки не обновлены: {error}"
+                    );
                     return;
                 }
             }
@@ -982,7 +985,11 @@ mod tests {
     #[test]
     fn authorization_rejects_missing_account_id_and_unknown_role() {
         let settings = settings("", "", "", "");
-        assert!(validate_authorization_identity("bot", &settings, &json!({"login":"bot"})).is_err());
-        assert!(validate_authorization_identity("admin", &settings, &json!({"user_id":"1"})).is_err());
+        assert!(
+            validate_authorization_identity("bot", &settings, &json!({"login":"bot"})).is_err()
+        );
+        assert!(
+            validate_authorization_identity("admin", &settings, &json!({"user_id":"1"})).is_err()
+        );
     }
 }
