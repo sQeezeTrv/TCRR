@@ -61,23 +61,8 @@ pub async fn prepare_runtime_settings(mut settings: Settings) -> Result<Settings
         (identity, pair, true)
     };
 
-    let bot_id = identity["user_id"]
-        .as_str()
-        .filter(|id| !id.is_empty())
-        .ok_or("Twitch не вернул ID авторизованного аккаунта бота")?
-        .to_string();
-    if configured_id.chars().all(|c| c.is_ascii_digit())
-        && !configured_id.is_empty()
-        && configured_id != bot_id
-    {
-        return Err(format!(
-            "Авторизован другой аккаунт бота: ожидался ID {configured_id}, получен {bot_id}."
-        ));
-    }
-    let actual_login = identity["login"].as_str().unwrap_or("").to_lowercase();
-    if !configured_login.is_empty() && actual_login != configured_login.to_lowercase() {
-        return Err("Авторизован не тот аккаунт, который указан как аккаунт бота.".into());
-    }
+    let (bot_id, actual_login) =
+        validate_bot_identity(&identity, &configured_id, &configured_login)?;
 
     if needs_save {
         database::save_token(
@@ -163,4 +148,81 @@ fn token_pair(identity: &serde_json::Value) -> Result<(String, String), String> 
         .filter(|value| !value.is_empty())
         .ok_or("В ответе Twitch отсутствует refresh_token")?;
     Ok((access.to_string(), refresh.to_string()))
+}
+
+
+/// Check the identity returned by Twitch against the configured bot account.
+fn validate_bot_identity(
+    identity: &serde_json::Value,
+    configured_id: &str,
+    configured_login: &str,
+) -> Result<(String, String), String> {
+    let bot_id = identity["user_id"]
+        .as_str()
+        .filter(|id| !id.is_empty())
+        .ok_or("Twitch не вернул ID авторизованного аккаунта бота")?
+        .to_string();
+
+    if !configured_id.is_empty()
+        && configured_id.chars().all(|c| c.is_ascii_digit())
+        && configured_id != bot_id
+    {
+        return Err(format!(
+            "Авторизован другой аккаунт бота: ожидался ID {configured_id}, получен {bot_id}."
+        ));
+    }
+
+    let actual_login = identity["login"].as_str().unwrap_or("").to_lowercase();
+    let expected_login = configured_login
+        .trim()
+        .trim_start_matches('@')
+        .to_lowercase();
+    if !expected_login.is_empty() && actual_login != expected_login {
+        let shown_login = if actual_login.is_empty() {
+            "не указан"
+        } else {
+            actual_login.as_str()
+        };
+        return Err(format!(
+            "Авторизован не тот аккаунт бота: ожидался логин «{expected_login}», получен «{shown_login}»."
+        ));
+    }
+
+    Ok((bot_id, actual_login))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::validate_bot_identity;
+    use serde_json::json;
+
+    #[test]
+    fn accepts_configured_bot_login_case_insensitively() {
+        let identity = json!({"user_id": "12345", "login": "MyBot"});
+        let (id, login) = validate_bot_identity(&identity, "", "@mybot").unwrap();
+        assert_eq!(id, "12345");
+        assert_eq!(login, "mybot");
+    }
+
+    #[test]
+    fn rejects_a_different_configured_bot_login_with_both_names() {
+        let identity = json!({"user_id": "12345", "login": "otherbot"});
+        let error = validate_bot_identity(&identity, "", "mybot").unwrap_err();
+        assert!(error.contains("mybot"));
+        assert!(error.contains("otherbot"));
+    }
+
+    #[test]
+    fn rejects_a_different_numeric_bot_id() {
+        let identity = json!({"user_id": "12345", "login": "mybot"});
+        let error = validate_bot_identity(&identity, "67890", "mybot").unwrap_err();
+        assert!(error.contains("67890"));
+        assert!(error.contains("12345"));
+    }
+
+    #[test]
+    fn rejects_identity_without_user_id() {
+        let identity = json!({"login": "mybot"});
+        assert!(validate_bot_identity(&identity, "", "mybot").is_err());
+    }
 }
