@@ -141,7 +141,10 @@ pub fn ensure_storage_dirs() -> io::Result<()> {
             (legacy.join("tokens.db"), data.join("tokens.db")),
             (legacy.join("bot.log"), state.join("bot.log")),
             (legacy.join("crash.log"), state.join("crash.log")),
-            (legacy.join("stream_stats.json"), state.join("stream_stats.json")),
+            (
+                legacy.join("stream_stats.json"),
+                state.join("stream_stats.json"),
+            ),
         ] {
             if from.is_file() && !to.exists() {
                 let _ = fs::copy(from, to);
