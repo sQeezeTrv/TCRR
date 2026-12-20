@@ -98,6 +98,7 @@ class RustBotRunner:
                 encoding="utf-8",
                 errors="replace",
                 bufsize=1,
+                env={**os.environ, "TCRR_BASE_DIR": str(core.BASE_DIR)},
             )
         except OSError as exc:
             core._gui_log(logging.ERROR, f"Не удалось запустить Rust-ядро: {exc}")
@@ -154,6 +155,17 @@ class RustBotRunner:
             core.send_control_command("shutdown")
         except OSError as exc:
             core._gui_log(logging.ERROR, f"Не удалось отправить shutdown Rust-ядру: {exc}")
+        threading.Thread(target=self._stop_watchdog, daemon=True, name="RustStopWatchdog").start()
+
+    def _stop_watchdog(self) -> None:
+        deadline = time.monotonic() + 10.0
+        while time.monotonic() < deadline:
+            if not self.is_running:
+                return
+            time.sleep(0.2)
+        if self.is_running:
+            core._gui_log(logging.WARNING, "Rust-ядро не остановилось за 10 сек — завершаю принудительно.")
+            self.force_stop()
 
     def force_stop(self) -> None:
         proc = self._proc
