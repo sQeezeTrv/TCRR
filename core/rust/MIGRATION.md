@@ -45,6 +45,11 @@ files, archive parsing/control, auth status, graceful runner shutdown, rotating
 logs, and stream statistics. They do not exercise Twitch network calls or the
 PySide6 integration.
 
+The Rust runtime emits structured `TCRR_EVENT:` JSON lifecycle records for
+recording start/stop. The Python adapter consumes these records for the GUI's
+recording counter; human-readable logs remain separate and are still parsed as
+a backward-compatible fallback.
+
 The Python modules are retained as the active GUI-facing implementation until a
 stable Rust-to-GUI process protocol is connected and validated. Treat the Rust
 runtime as a parallel implementation during this transition, not a drop-in GUI
