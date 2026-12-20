@@ -54,7 +54,7 @@ impl BotRunner {
         }
         let child = Command::new(&self.executable)
             .arg("run-bot")
-            .stdin(Stdio::null())
+            .stdin(Stdio::piped())
             .stdout(Stdio::inherit())
             .stderr(Stdio::inherit())
             .spawn()?;
