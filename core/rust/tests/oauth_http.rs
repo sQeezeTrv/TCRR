@@ -39,7 +39,10 @@ async fn validate_accepts_matching_application_and_account() {
 
 #[tokio::test]
 async fn validate_rejects_unauthorized_token() {
-    let base = one_shot_server(mock_response("401 Unauthorized", r#"{"message":"invalid"}"#));
+    let base = one_shot_server(mock_response(
+        "401 Unauthorized",
+        r#"{"message":"invalid"}"#,
+    ));
     let error = TwitchOAuth::new()
         .with_api_base(base)
         .validate("client-1", "expired-token")
