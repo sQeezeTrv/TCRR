@@ -471,30 +471,38 @@ pub async fn run(settings: Settings) -> Result<(), String> {
     let mut needs_subscription = true;
     let mut seen_message_ids = HashSet::new();
     let mut message_order = VecDeque::new();
+    // Token validation is a network request. Do not perform it on every
+    // reconnect/runtime iteration; check once per minute and propagate rotations.
+    let mut last_token_check = Instant::now();
 
     loop {
-        match TwitchOAuth::new()
-            .saved_access_token(&settings.client_id, &settings.bot_id)
-            .await
-        {
-            Ok(refreshed) => {
-                token = refreshed;
-                bot_helix.set_access_token(token.clone()).await;
-                stream_helix.set_access_token(token.clone()).await;
-            }
-            Err(error) => {
-                runtime_error!("Токен бота недоступен: {error}");
-                tokio::select! {
-                    signal = &mut shutdown => {
-                        signal?;
-                        if let Some(message) = end_recording(&state).await {
-                            runtime_info!("{message}");
-                        }
-                        return Ok(());
+        if last_token_check.elapsed() >= Duration::from_secs(60) {
+            last_token_check = Instant::now();
+            match TwitchOAuth::new()
+                .saved_access_token(&settings.client_id, &settings.bot_id)
+                .await
+            {
+                Ok(refreshed) => {
+                    if refreshed != token {
+                        token = refreshed;
+                        bot_helix.set_access_token(token.clone()).await;
+                        stream_helix.set_access_token(token.clone()).await;
                     }
-                    _ = tokio::time::sleep(Duration::from_secs(5)) => {}
                 }
-                continue;
+                Err(error) => {
+                    runtime_error!("Токен бота недоступен: {error}");
+                    tokio::select! {
+                        signal = &mut shutdown => {
+                            signal?;
+                            if let Some(message) = end_recording(&state).await {
+                                runtime_info!("{message}");
+                            }
+                            return Ok(());
+                        }
+                        _ = tokio::time::sleep(Duration::from_secs(5)) => {}
+                    }
+                    continue;
+                }
             }
         }
         let websocket_url = next_url.take().unwrap_or_else(|| EVENTSUB_URL.to_string());
