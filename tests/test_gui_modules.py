@@ -131,7 +131,8 @@ class GuiStructureTests(unittest.TestCase):
         dashboard.update_data(
             state="running", uptime="00:01:03", recording_count=1,
             files_count=3, setup_ready=True, account="channel",
-            auth_text="Авторизован", viewer_text="42", recent=[],
+            auth_text="Авторизован", viewer_text="42",
+            recent=[(20, "Описание события " + "подробности " * 20)],
             runtime_status="connecting",
         )
         self.assertEqual(dashboard.status_value.text(), "● Подключение к Twitch…")
@@ -139,7 +140,8 @@ class GuiStructureTests(unittest.TestCase):
         dashboard.update_data(
             state="running", uptime="00:01:04", recording_count=1,
             files_count=3, setup_ready=True, account="channel",
-            auth_text="Авторизован", viewer_text="42", recent=[],
+            auth_text="Авторизован", viewer_text="42",
+            recent=[(20, "Описание события " + "подробности " * 20)],
             runtime_status="connected",
         )
         self.assertEqual(dashboard.status_value.text(), "● Twitch подключён")
