@@ -229,12 +229,12 @@ async fn authorize_role(role: String, settings: Settings) {
     };
     let (user_id, login) =
         match crate::auth::validate_identity(&role, expected_id, expected_login, &result) {
-        Ok(identity) => identity,
-        Err(error) => {
-            runtime_error!("{error}. Токен не сохранён.");
-            return;
-        }
-    };
+            Ok(identity) => identity,
+            Err(error) => {
+                runtime_error!("{error}. Токен не сохранён.");
+                return;
+            }
+        };
     let (Some(access), Some(refresh)) = (
         result["access_token"].as_str(),
         result["refresh_token"].as_str(),
