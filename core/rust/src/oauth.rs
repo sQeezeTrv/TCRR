@@ -355,7 +355,6 @@ fn open_verification_page(url: &str) {
 #[cfg(not(target_os = "linux"))]
 fn open_verification_page(_url: &str) {}
 
-
 #[cfg(test)]
 mod tests {
     use super::{OAuthError, OAuthErrorKind, INVALID_TOKEN_MESSAGE};
