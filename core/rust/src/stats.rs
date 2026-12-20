@@ -183,9 +183,9 @@ impl StreamStats {
 
     fn save_if_due(&mut self) {
         if !self.dirty
-            || self.last_saved.is_some_and(|last| {
-                last.elapsed() < std::time::Duration::from_secs(10)
-            })
+            || self
+                .last_saved
+                .is_some_and(|last| last.elapsed() < std::time::Duration::from_secs(10))
         {
             return;
         }
