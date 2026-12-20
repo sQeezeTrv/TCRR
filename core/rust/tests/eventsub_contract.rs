@@ -128,4 +128,3 @@ fn malformed_or_unknown_envelopes_fail_safely() {
         ServerMessage::Other
     );
 }
-
