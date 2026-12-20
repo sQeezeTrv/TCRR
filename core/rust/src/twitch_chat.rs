@@ -765,12 +765,22 @@ pub async fn run(settings: Settings) -> Result<(), String> {
                             } else if message.text.trim() == "!rec" && authorized {
                                 if state.lock().await.is_some() {
                                     auto_started = false;
-                                    end_recording(&state).await
+                                    let result = end_recording(&state).await;
+                                    if let Some(message) = result.as_deref() {
+                                        // Keep the GUI's recording state in sync when the
+                                        // recording is stopped from Twitch chat.
+                                        runtime_info!("{message}");
+                                    }
+                                    result
                                 } else {
-                                    Some(match begin_recording(&settings, &channel, &token, &state).await {
-                                        Ok(message) => message,
-                                        Err(error) => format!("Не удалось начать запись: {error}"),
-                                    })
+                                    match begin_recording(&settings, &channel, &token, &state).await {
+                                        Ok(message) => {
+                                            // The Python adapter tracks lifecycle events from stdout.
+                                            runtime_info!("{message}");
+                                            Some(message)
+                                        }
+                                        Err(error) => Some(format!("Не удалось начать запись: {error}")),
+                                    }
                                 }
                             } else {
                                 None
