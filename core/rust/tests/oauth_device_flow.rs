@@ -158,7 +158,10 @@ async fn device_flow_reports_expired_device_code() {
 async fn device_flow_retries_temporary_server_failure() {
     let base = sequence_server(vec![
         device_response(),
-        response("503 Service Unavailable", r#"{"message":"temporary outage"}"#),
+        response(
+            "503 Service Unavailable",
+            r#"{"message":"temporary outage"}"#,
+        ),
         token_response(),
         validate_response(),
     ]);
