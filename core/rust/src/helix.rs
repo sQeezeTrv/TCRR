@@ -348,8 +348,9 @@ impl HelixClient {
         viewer_id: &str,
     ) -> Result<(Option<bool>, Option<String>, u64), HelixError> {
         let mut params = vec![("broadcaster_id".into(), broadcaster_id.into())];
-        if !viewer_id.trim().is_empty() {
-            params.push(("user_id".into(), viewer_id.into()));
+        let viewer_id = viewer_id.trim();
+        if !viewer_id.is_empty() {
+            params.push(("user_id".into(), viewer_id.to_string()));
         }
         let data = self.get("/channels/followers", &params).await?;
         let rows = data["data"].as_array();
