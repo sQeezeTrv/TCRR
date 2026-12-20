@@ -70,3 +70,36 @@ jobs:
 
       - name: Run Clippy
         run: cargo clippy --all-targets --locked -- -D warnings
+
+  rust-build-linux:
+    name: Linux release binary
+    runs-on: ubuntu-latest
+    needs: rust-tests
+    defaults:
+      run:
+        working-directory: core/rust
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache Cargo
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: core/rust -> target
+
+      - name: Build release binary
+        run: cargo build --release --locked
+
+      - name: Smoke-test binary
+        run: ./target/release/tcrr --help
+
+      - name: Upload Linux binary
+        uses: actions/upload-artifact@v4
+        with:
+          name: tcrr-linux-x86_64
+          path: core/rust/target/release/tcrr
+          if-no-files-found: error
+          retention-days: 14
