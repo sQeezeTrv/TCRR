@@ -32,6 +32,7 @@ import multiprocessing as mp
 from pathlib import Path
 
 import core
+from .rust_runner import RustBotRunner
 
 LOGGER = logging.getLogger("ChatRecorder.service")
 APP_ID = "TwitchChatRecorder"
@@ -134,7 +135,8 @@ class BotService:
     CONFIG_ERROR_CODE = 2  # ConfigError в core: перезапуск не поможет
 
     def __init__(self, settings_loader=None):
-        self.runner = core.BotRunner()
+        # Keep Python as the safe default until Rust packaging/live tests pass.
+        self.runner = RustBotRunner() if os.environ.get("TCRR_USE_RUST") == "1" else core.BotRunner()
         self.auto_restart = True
         self._loader = settings_loader or (
             lambda: core.Settings.from_values(core.load_env_values())
