@@ -76,9 +76,9 @@ fn non_chat_notifications_are_ignored() {
         }
     });
     assert_eq!(
-            parse_server_message(&message).unwrap(),
-            ServerMessage::Other
-        );
+        parse_server_message(&message).unwrap(),
+        ServerMessage::Other
+    );
 }
 
 #[test]
