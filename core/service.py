@@ -157,6 +157,11 @@ class BotService:
         return self.runner.state
 
     @property
+    def runtime_status(self) -> str | None:
+        """Detailed engine status when provided by the active runner."""
+        return getattr(self.runner, "runtime_status", None)
+
+    @property
     def recording_count(self) -> int:
         return self.runner.recording_count
 
