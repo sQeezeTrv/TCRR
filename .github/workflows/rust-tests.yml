@@ -1,0 +1,35 @@
+name: Rust integration tests
+
+on:
+  push:
+    branches:
+      - "work/rust-integration"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  rust-tests:
+    name: Rust tests (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+      - name: Set up Rust
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+      - name: Check formatting
+        working-directory: core/rust
+        run: cargo fmt --all -- --check
+      - name: Run unit and integration tests
+        working-directory: core/rust
+        run: cargo test --locked
+      - name: Run Clippy
+        working-directory: core/rust
+        run: cargo clippy --locked --all-targets -- -D warnings
