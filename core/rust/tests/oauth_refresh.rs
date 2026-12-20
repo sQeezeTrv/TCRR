@@ -33,9 +33,11 @@ fn read_request(stream: &mut TcpStream) {
                     .lines()
                     .find_map(|line| {
                         let (name, value) = line.split_once(':')?;
-                        name.eq_ignore_ascii_case("content-length")
-                            .then(|| value.trim().parse::<usize>().ok())
-                            .flatten()
+                        if name.eq_ignore_ascii_case("content-length") {
+                            value.trim().parse::<usize>().ok()
+                        } else {
+                            None
+                        }
                     })
                     .unwrap_or(0);
                 expected = Some(end + 4 + length);
