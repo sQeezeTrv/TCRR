@@ -936,10 +936,8 @@ mod tests {
 
     #[test]
     fn authorization_rejects_missing_account_id_and_unknown_role() {
-        assert!(
-            validate_authorization_identity("bot", "", "", &json!({"login":"bot"})).is_err()
-        );
-        assert!(
+        assert!(validate_authorization_identity("bot", "", "", &json!({"login":"bot"})).is_err());
+        assert!(validate_authorization_identity("admin", "", "", &json!({"user_id":"1"})).is_err());
             validate_authorization_identity("admin", "", "", &json!({"user_id":"1"})).is_err()
         );
     }
