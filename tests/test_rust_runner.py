@@ -55,12 +55,12 @@ class RustBotRunnerTests(unittest.TestCase):
             started = json.dumps({"type": "recording_started", "filename": "structured.txt"})
             stopped = json.dumps({"type": "recording_stopped", "filename": "structured.txt"})
             binary.write_text(
-                "#!/usr/bin/env python3\\n"
-                "import time\\n"
-                f"print('TCRR_EVENT:{started}', flush=True)\\n"
-                "time.sleep(0.2)\\n"
-                f"print('TCRR_EVENT:{stopped}', flush=True)\\n"
-                "time.sleep(0.4)\\n",
+                "#!/usr/bin/env python3\n"
+                "import time\n"
+                f"print('TCRR_EVENT:{started}', flush=True)\n"
+                "time.sleep(0.2)\n"
+                f"print('TCRR_EVENT:{stopped}', flush=True)\n"
+                "time.sleep(0.4)\n",
                 encoding="utf-8",
             )
             binary.chmod(0o755)
