@@ -126,7 +126,10 @@ pub fn drain_auth_requests_in(dir: &std::path::Path) -> io::Result<Vec<String>> 
 #[cfg(test)]
 mod tests {
     use super::{drain_auth_requests_in, drain_commands_in, send_auth_request_in};
-    use std::{fs, time::{SystemTime, UNIX_EPOCH}};
+    use std::{
+        fs,
+        time::{SystemTime, UNIX_EPOCH},
+    };
 
     fn now_ns() -> u128 {
         SystemTime::now()
