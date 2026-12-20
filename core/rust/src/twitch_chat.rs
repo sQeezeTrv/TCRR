@@ -33,6 +33,19 @@ macro_rules! runtime_error {
     ($($arg:tt)*) => { crate::setup::error(format!($($arg)*)) };
 }
 
+async fn stdin_closed() -> Result<(), String> {
+    use tokio::io::AsyncReadExt;
+    let mut input = tokio::io::stdin();
+    let mut buffer = [0u8; 256];
+    loop {
+        match input.read(&mut buffer).await {
+            Ok(0) => return Ok(()),
+            Ok(_) => {}
+            Err(error) => return Err(error.to_string()),
+        }
+    }
+}
+
 async fn shutdown_signal() -> Result<(), String> {
     #[cfg(unix)]
     {
@@ -45,11 +58,15 @@ async fn shutdown_signal() -> Result<(), String> {
             result = tokio::signal::ctrl_c() => result.map_err(|e| e.to_string()),
             _ = terminate.recv() => Ok(()),
             _ = hangup.recv() => Ok(()),
+            result = stdin_closed() => result,
         }
     }
     #[cfg(windows)]
     {
-        tokio::signal::ctrl_c().await.map_err(|e| e.to_string())
+        tokio::select! {
+            result = tokio::signal::ctrl_c() => result.map_err(|e| e.to_string()),
+            result = stdin_closed() => result,
+        }
     }
 }
 
@@ -531,10 +548,50 @@ pub async fn run(settings: Settings) -> Result<(), String> {
             }
         };
         let (mut write, mut read) = stream.split();
-        let welcome =
-            tokio::time::timeout(Duration::from_secs(10), read_eventsub_welcome(&mut read))
-                .await
-                .map_err(|_| "Время ожидания EventSub welcome истекло".to_string())??;
+        let welcome = match tokio::time::timeout(
+            Duration::from_secs(10),
+            read_eventsub_welcome(&mut read),
+        ).await {
+            Ok(Ok(welcome)) => welcome,
+            Ok(Err(error)) => {
+                crate::setup::runtime_status("reconnecting");
+                runtime_error!("EventSub welcome не получен: {error}; переподключаюсь.");
+                needs_subscription = true;
+                tokio::select! {
+                    signal = &mut shutdown => {
+                        signal?;
+                        if let Some(message) = end_recording(&state).await {
+                            runtime_info!("{message}");
+                        }
+                        return Ok(());
+                    }
+                    _ = tokio::time::sleep(Duration::from_secs(5)) => {}
+                }
+                if !process_control_commands(&settings, &channel, &token, &state, process_start, &mut auto_started).await {
+                    return Ok(());
+                }
+                continue;
+            }
+            Err(_) => {
+                crate::setup::runtime_status("reconnecting");
+                runtime_error!("Время ожидания EventSub welcome истекло; переподключаюсь.");
+                needs_subscription = true;
+                tokio::select! {
+                    signal = &mut shutdown => {
+                        signal?;
+                        if let Some(message) = end_recording(&state).await {
+                            runtime_info!("{message}");
+                        }
+                        return Ok(());
+                    }
+                    _ = tokio::time::sleep(Duration::from_secs(5)) => {}
+                }
+                if !process_control_commands(&settings, &channel, &token, &state, process_start, &mut auto_started).await {
+                    return Ok(());
+                }
+                continue;
+            }
+        };
         let (session_id, keepalive_timeout_seconds) = welcome;
         if needs_subscription {
             if let Err(error) = bot_helix
@@ -544,7 +601,19 @@ pub async fn run(settings: Settings) -> Result<(), String> {
                 crate::setup::runtime_status("reconnecting");
                 runtime_error!("Не удалось подписаться на Twitch EventSub: {error}");
                 needs_subscription = true;
-                tokio::time::sleep(Duration::from_secs(5)).await;
+                tokio::select! {
+                    signal = &mut shutdown => {
+                        signal?;
+                        if let Some(message) = end_recording(&state).await {
+                            runtime_info!("{message}");
+                        }
+                        return Ok(());
+                    }
+                    _ = tokio::time::sleep(Duration::from_secs(5)) => {}
+                }
+                if !process_control_commands(&settings, &channel, &token, &state, process_start, &mut auto_started).await {
+                    return Ok(());
+                }
                 continue;
             }
             needs_subscription = false;
