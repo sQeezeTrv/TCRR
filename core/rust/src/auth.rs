@@ -84,10 +84,15 @@ pub fn validate_identity(
         .trim()
         .trim_start_matches('@')
         .to_lowercase();
-    let expected_login = expected_login
-        .trim()
-        .trim_start_matches('@')
-        .to_lowercase();
+    let configured_login = expected_login.trim();
+    let expected_login = if configured_login.is_empty()
+        && !expected_id.is_empty()
+        && !expected_id.chars().all(|c| c.is_ascii_digit())
+    {
+        expected_id.trim().trim_start_matches('@').to_lowercase()
+    } else {
+        configured_login.trim_start_matches('@').to_lowercase()
+    };
     if !expected_login.is_empty() && login != expected_login {
         return Err(format!(
             "OAuth {role}: ожидался логин «{expected_login}», получен «{}»",
@@ -116,6 +121,13 @@ mod identity_tests {
         let identity = json!({"user_id":"123", "login":"other"});
         assert!(validate_identity("owner", "456", "", &identity).unwrap_err().contains("456"));
         assert!(validate_identity("bot", "", "expected", &identity).unwrap_err().contains("expected"));
+    }
+
+    #[test]
+    fn treats_non_numeric_configured_id_as_login_when_login_is_missing() {
+        let identity = json!({"user_id":"123", "login":"mybot"});
+        assert!(validate_identity("bot", "@mybot", "", &identity).is_ok());
+        assert!(validate_identity("bot", "wrongbot", "", &identity).is_err());
     }
 
     #[test]
