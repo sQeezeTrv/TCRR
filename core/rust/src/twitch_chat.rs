@@ -512,6 +512,8 @@ pub async fn run(settings: Settings) -> Result<(), String> {
     });
     let mut was_live = false;
     let mut auto_started = false;
+    // Retry automatic recording on later successful live polls if startup fails.
+    let mut auto_record_pending = false;
     let mut offline_polls = 0;
     let mut up_last = Instant::now() - Duration::from_secs(5);
     let mut ticker = interval(Duration::from_millis(500));
@@ -747,14 +749,29 @@ pub async fn run(settings: Settings) -> Result<(), String> {
                                 let became_live = !was_live;
                                 was_live = true;
                                 offline_polls = 0;
-                                if settings.auto_record && became_live && !auto_started
-                                    && state.lock().await.is_none()
-                                {
-                                    if let Ok(message) = begin_recording(
-                                        &settings, &channel, &token, &state,
-                                    ).await {
-                                        auto_started = true;
-                                        runtime_info!("Автозапись: {message}");
+                                if became_live {
+                                    auto_record_pending = settings.auto_record
+                                        && state.lock().await.is_none();
+                                }
+                                if auto_record_pending && !auto_started {
+                                    if state.lock().await.is_some() {
+                                        // A manual recording already owns the recorder.
+                                        auto_record_pending = false;
+                                    } else {
+                                        match begin_recording(
+                                            &settings, &channel, &token, &state,
+                                        ).await {
+                                            Ok(message) => {
+                                                auto_started = true;
+                                                auto_record_pending = false;
+                                                runtime_info!("Автозапись: {message}");
+                                            }
+                                            Err(error) => {
+                                                runtime_error!(
+                                                    "Не удалось запустить автозапись: {error}. Повторю попытку при следующей проверке эфира."
+                                                );
+                                            }
+                                        }
                                     }
                                 }
                             }
@@ -766,6 +783,7 @@ pub async fn run(settings: Settings) -> Result<(), String> {
                                     offline_polls += 1;
                                     if offline_polls >= 2 {
                                         was_live = false;
+                                        auto_record_pending = false;
                                         offline_polls = 0;
                                         if stats.current().is_some() {
                                             stats.finish(StreamStats::now());
