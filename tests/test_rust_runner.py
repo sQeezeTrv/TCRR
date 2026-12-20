@@ -47,6 +47,35 @@ class RustBotRunnerTests(unittest.TestCase):
             self.assertTrue(any("SHA256:" in line for line in received))
 
 
+
+    def test_tracks_recording_lifecycle_from_structured_events(self):
+        with tempfile.TemporaryDirectory() as directory:
+            binary = Path(directory) / "fake-tcrr"
+            started = json.dumps({"type": "recording_started", "filename": "structured.txt"})
+            stopped = json.dumps({"type": "recording_stopped", "filename": "structured.txt"})
+            binary.write_text(
+                "#!/usr/bin/env python3\\n"
+                "import time\\n"
+                f"print('TCRR_EVENT:{started}', flush=True)\\n"
+                "time.sleep(0.2)\\n"
+                f"print('TCRR_EVENT:{stopped}', flush=True)\\n"
+                "time.sleep(0.4)\\n",
+                encoding="utf-8",
+            )
+            binary.chmod(0o755)
+            runner = RustBotRunner()
+            with patch("core.rust_runner.find_rust_binary", return_value=binary):
+                self.assertTrue(runner.start(None))
+                deadline = time.monotonic() + 2.0
+                while runner.recording_count == 0 and time.monotonic() < deadline:
+                    time.sleep(0.01)
+                self.assertEqual(runner.recording_count, 1)
+                while runner.recording_count != 0 and time.monotonic() < deadline:
+                    time.sleep(0.01)
+                self.assertEqual(runner.recording_count, 0)
+                runner.join(timeout=2.0)
+            self.assertEqual(runner.last_exit_code, 0)
+
     def test_tracks_recording_stop_when_hashing_fails(self):
         while True:
             try:
