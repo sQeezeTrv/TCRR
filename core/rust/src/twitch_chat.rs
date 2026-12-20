@@ -430,7 +430,7 @@ pub async fn run(settings: Settings) -> Result<(), String> {
                                     let client = Arc::new(HelixClient::new(
                                         poll_client_id.clone(),
                                         poll_client_secret.clone(),
-                                        Some(access),
+                                        Some(access.clone()),
                                     ));
                                     *poll_follower_helix.lock().await = Some(Arc::clone(&client));
                                     // saved_access_token may rotate an expired token and
