@@ -433,9 +433,16 @@ pub async fn run(settings: Settings) -> Result<(), String> {
                                         poll_client_secret.clone(),
                                         Some(access),
                                     ));
-                                    *poll_follower_helix.lock().await = Some(client);
+                                    *poll_follower_helix.lock().await = Some(Arc::clone(&client));
                                     known_owner_token = Some(saved.token);
                                     runtime_info!("Авторизация владельца обнаружена: сбор статистики фолловеров включён.");
+                                    let initial_count = client
+                                        .follower_count(&poll_owner_id)
+                                        .await
+                                        .map_err(|error| error.to_string());
+                                    if poll_tx.send(PollEvent::Followers(initial_count)).is_err() {
+                                        return;
+                                    }
                                 }
                                 Err(error) => {
                                     runtime_error!("Не удалось активировать статистику фолловеров: {error}");
