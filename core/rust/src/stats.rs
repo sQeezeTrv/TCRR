@@ -124,9 +124,7 @@ impl StreamStats {
                     .open(&backup)
                 {
                     Ok(mut file) => {
-                        let backup_result = file
-                            .write_all(&bytes)
-                            .and_then(|_| file.sync_all());
+                        let backup_result = file.write_all(&bytes).and_then(|_| file.sync_all());
                         if let Err(error) = backup_result {
                             // Do not leave a partial file that a later launch
                             // could mistake for a completed backup.
