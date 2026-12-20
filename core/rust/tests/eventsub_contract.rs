@@ -75,7 +75,10 @@ fn non_chat_notifications_are_ignored() {
             "event": {"user_name": "someone"}
         }
     });
-    assert_eq!(parse_server_message(&message).unwrap(), ServerMessage::Other);
+    assert_eq!(
+            parse_server_message(&message).unwrap(),
+            ServerMessage::Other
+        );
 }
 
 #[test]
