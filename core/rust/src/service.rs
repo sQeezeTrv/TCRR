@@ -227,6 +227,7 @@ impl Autostart {
             args,
         }
     }
+    #[cfg(target_os = "linux")]
     fn desktop_path() -> PathBuf {
         let home = env::var_os("HOME").map(PathBuf::from).unwrap_or_default();
         let cfg = env::var_os("XDG_CONFIG_HOME")
