@@ -410,6 +410,8 @@ pub async fn run(settings: Settings) -> Result<(), String> {
     tokio::spawn(async move {
         let mut stream_tick = interval(stream_interval);
         let mut follower_tick = interval(Duration::from_secs(300));
+        // Do not let the first follower tick race the initial owner-token check.
+        follower_tick.tick().await;
         let mut owner_token_tick = interval(Duration::from_secs(5));
         let stream_oauth = TwitchOAuth::new();
         let follower_oauth = TwitchOAuth::new();
