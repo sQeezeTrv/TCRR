@@ -3,7 +3,7 @@ use serde::{Deserialize, Serialize};
 use std::{
     fs,
     path::PathBuf,
-    time::{SystemTime, UNIX_EPOCH},
+    time::{Instant, SystemTime, UNIX_EPOCH},
 };
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -43,6 +43,10 @@ pub struct StreamStats {
     last_game: String,
     game_since: i64,
     last_sample: i64,
+    #[serde(skip)]
+    dirty: bool,
+    #[serde(skip)]
+    last_saved: Option<Instant>,
 }
 
 fn now() -> i64 {
@@ -136,7 +140,8 @@ impl StreamStats {
             current.title = title.into();
         }
         current.last_seen = at;
-        let _ = self.save();
+        self.mark_dirty();
+        self.save_if_due();
     }
     pub fn update_followers(&mut self, total: u64) {
         self.followers_last = Some(total);
@@ -144,14 +149,16 @@ impl StreamStats {
             current.followers_baseline.get_or_insert(total);
             current.followers_current = Some(total);
         }
-        let _ = self.save();
+        self.mark_dirty();
+        self.save_if_due();
     }
     pub fn update_chat(&mut self, messages: u64, chatters: u64) {
         if let Some(current) = self.current.as_mut() {
             current.messages = Some(messages);
             current.chatters = Some(chatters);
         }
-        let _ = self.save();
+        self.mark_dirty();
+        self.save_if_due();
     }
     pub fn finish(&mut self, at: i64) {
         if let Some(mut current) = self.current.take() {
@@ -167,8 +174,28 @@ impl StreamStats {
         }
         self.current_id.clear();
         self.last_game.clear();
-        let _ = self.save();
+        self.mark_dirty();
+        self.save_now();
     }
+    fn mark_dirty(&mut self) {
+        self.dirty = true;
+    }
+
+    fn save_if_due(&mut self) {
+        if !self.dirty || self.last_saved.is_some_and(|last| last.elapsed() < std::time::Duration::from_secs(10)) {
+            return;
+        }
+        self.save_now();
+    }
+
+    fn save_now(&mut self) {
+        if !self.dirty { return; }
+        match self.save() {
+            Ok(()) => { self.dirty = false; self.last_saved = Some(Instant::now()); }
+            Err(error) => eprintln!("Не удалось сохранить stream_stats.json: {error}"),
+        }
+    }
+
     pub fn current(&self) -> Option<&StreamSession> {
         self.current.as_ref()
     }
