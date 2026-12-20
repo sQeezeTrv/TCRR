@@ -50,6 +50,11 @@ recording start/stop. The Python adapter consumes these records for the GUI's
 recording counter; human-readable logs remain separate and are still parsed as
 a backward-compatible fallback.
 
+The same event channel now reports Twitch connection states (`connecting`,
+`connected`, and `reconnecting`). `RustBotRunner.runtime_status` exposes this
+state to the GUI adapter; it returns to `stopped` when the child process exits.
+The current GUI has not yet been switched to display this property.
+
 The Python modules are retained as the active GUI-facing implementation until a
 stable Rust-to-GUI process protocol is connected and validated. Treat the Rust
 runtime as a parallel implementation during this transition, not a drop-in GUI
