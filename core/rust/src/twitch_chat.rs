@@ -138,6 +138,7 @@ async fn begin_recording(
         meta,
     });
     crate::setup::sync_recording_count(1);
+    crate::setup::recording_started(&filename);
 
     // Badge requests can take several seconds. Start the recording first so
     // chat messages continue to be written while metadata is fetched.
@@ -178,6 +179,8 @@ async fn end_recording(state: &RecordingState) -> Option<String> {
     let active = state.lock().await.take()?;
     crate::setup::sync_recording_count(0);
     let ActiveRecording { file, path, meta } = active;
+    let filename = path.file_name().unwrap_or_default().to_string_lossy().to_string();
+    crate::setup::recording_stopped(&filename);
     drop(meta);
     drop(file);
     // Hashing a long recording must not block chat/control event processing.
@@ -186,7 +189,6 @@ async fn end_recording(state: &RecordingState) -> Option<String> {
         .await
         .map_err(|error| error.to_string())
         .and_then(|result| result.map_err(|error| error.to_string()));
-    let filename = path.file_name().unwrap_or_default().to_string_lossy();
     Some(match hashes {
         Ok((sha, md5)) => format!("Запись остановлена: {filename} | SHA256: {sha} | MD5: {md5}"),
         Err(e) => format!("Запись остановлена: {filename} | ошибка хэша: {e}"),
