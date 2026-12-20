@@ -230,11 +230,21 @@ class Dashboard(QWidget):
 
     def update_data(self, *, state: str, uptime: str, recording_count: int,
                     files_count: int, setup_ready: bool, account: str,
-                    auth_text: str, viewer_text: str, recent: list) -> None:
+                    auth_text: str, viewer_text: str, recent: list,
+                    runtime_status: str | None = None) -> None:
         labels = {"running": "● Запущен", "stopping": "● Останавливается…",
                   "stopped": "● Остановлен"}
-        self.status_value.setText(labels.get(state, state))
-        self.status_value.setProperty("state", state)
+        runtime_labels = {
+            "starting": "● Запуск Rust-ядра…",
+            "connecting": "● Подключение к Twitch…",
+            "connected": "● Twitch подключён",
+            "reconnecting": "● Переподключение к Twitch…",
+        }
+        self.status_value.setText(runtime_labels.get(runtime_status, labels.get(state, state)))
+        self.status_value.setProperty(
+            "state", "running" if runtime_status in (None, "connected")
+            else "waiting" if runtime_status in runtime_labels else state
+        )
         self.status_value.style().unpolish(self.status_value)
         self.status_value.style().polish(self.status_value)
         self.cards["uptime"].setText(uptime)
