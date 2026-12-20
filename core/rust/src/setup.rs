@@ -63,6 +63,14 @@ pub fn recording_stopped(filename: &str) {
     );
 }
 
+/// Emit a machine-readable connection state for the Python GUI adapter.
+pub fn runtime_status(status: &str) {
+    println!(
+        "TCRR_EVENT:{}",
+        serde_json::json!({"type": "runtime_status", "status": status})
+    );
+}
+
 pub fn warn(message: impl AsRef<str>) {
     let message = message.as_ref();
     eprintln!("{message}");
