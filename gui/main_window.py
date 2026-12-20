@@ -441,6 +441,7 @@ class MainWindow(BotControlMixin, TrayMixin, QMainWindow):
             auth_text=self._auth_status_text(settings),
             viewer_text=self._viewer_display_text(),
             recent=list(self.log_panel._entries)[-5:],
+            runtime_status=getattr(self.runner, "runtime_status", None),
         )
 
     def _auth_status_text(self, settings) -> str:
