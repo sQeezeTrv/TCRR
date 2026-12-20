@@ -26,6 +26,17 @@ imports it; this crate does not yet replace the GUI's process and logging IPC.
 | archive/statistics data paths | `src/archive.rs`, `src/stats.rs` | Archive listing, streamed message parsing, participant/search operations, and stream statistics persistence. Qt pages and charts remain Python. |
 | `__main__.py` | `src/main.rs` | CLI entry points for config/auth, OAuth, stream/profile/follower queries, control, archive, runtime, and service. |
 
+## Runtime hardening follow-up
+
+The EventSub recording path now reports metadata-sidecar write errors instead
+of silently discarding them. If writing the primary chat transcript fails, the
+runtime logs the failure and closes the active recording so it cannot present
+an incomplete file as an ongoing recording. The service supervisor's restart
+backoff is also interruptible by its shutdown signal.
+
+These changes are covered by the Rust CI checks; live Twitch and forced
+filesystem-failure scenarios still require dedicated integration testing.
+
 ## Check
 
 From this directory run `cargo test` and `cargo clippy --all-targets -- -D warnings`.
