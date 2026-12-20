@@ -122,3 +122,50 @@ pub fn drain_auth_requests_in(dir: &std::path::Path) -> io::Result<Vec<String>> 
     }
     Ok(out)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::{drain_auth_requests_in, drain_commands_in, send_auth_request_in};
+    use std::{fs, time::{SystemTime, UNIX_EPOCH}};
+
+    fn now_ns() -> u128 {
+        SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap()
+            .as_nanos()
+    }
+
+    #[test]
+    fn consumes_python_compatible_start_and_stop_command_files() {
+        let dir = tempfile::tempdir().unwrap();
+        let started = now_ns();
+        // Match core/control.py: <time.time_ns()>_<command>.cmd, containing the command.
+        for command in ["start", "stop"] {
+            fs::write(dir.path().join(format!("{}_{}.cmd", started + 1, command)), command)
+                .unwrap();
+        }
+        assert_eq!(
+            drain_commands_in(dir.path(), started).unwrap(),
+            vec!["start", "stop"]
+        );
+        assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 0);
+    }
+
+    #[test]
+    fn discards_stale_python_compatible_commands() {
+        let dir = tempfile::tempdir().unwrap();
+        let started = now_ns();
+        fs::write(dir.path().join(format!("{}_start.cmd", started - 1)), "start").unwrap();
+        assert!(drain_commands_in(dir.path(), started).unwrap().is_empty());
+        assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 0);
+    }
+
+    #[test]
+    fn auth_request_file_matches_python_contract() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = send_auth_request_in(dir.path(), "owner").unwrap();
+        assert_eq!(path.extension().unwrap(), "auth");
+        assert_eq!(fs::read_to_string(path).unwrap(), "owner");
+        assert_eq!(drain_auth_requests_in(dir.path()).unwrap(), vec!["owner"]);
+    }
+}
