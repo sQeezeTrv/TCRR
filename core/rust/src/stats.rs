@@ -122,11 +122,17 @@ impl StreamStats {
                     .write(true)
                     .create_new(true)
                     .open(&backup)
-                    .map_err(|error| format!("не удалось создать резервную копию {}: {error}", backup.display()))?;
+                    .map_err(|error| {
+                        format!(
+                            "не удалось создать резервную копию {}: {error}",
+                            backup.display()
+                        )
+                    })?;
                 file.write_all(&bytes)
                     .map_err(|error| format!("не удалось записать резервную копию: {error}"))?;
-                file.sync_all()
-                    .map_err(|error| format!("не удалось синхронизировать резервную копию: {error}"))?;
+                file.sync_all().map_err(|error| {
+                    format!("не удалось синхронизировать резервную копию: {error}")
+                })?;
             }
             stats.schema_version = SCHEMA_VERSION;
             stats.persistence_enabled = true;
@@ -150,7 +156,9 @@ impl StreamStats {
 
     pub fn save(&self) -> Result<(), String> {
         if !self.persistence_enabled {
-            return Err("сохранение отключено: файл статистики не прошёл проверку или миграцию".into());
+            return Err(
+                "сохранение отключено: файл статистики не прошёл проверку или миграцию".into(),
+            );
         }
         self.save_to_path(&storage_file())
     }
@@ -308,7 +316,6 @@ impl Drop for StreamStats {
         self.save_now();
     }
 }
-
 
 #[cfg(test)]
 mod tests {
