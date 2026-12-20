@@ -921,7 +921,7 @@ mod tests {
     use super::{chat_name, claim_auth_request, validate_authorization_identity};
     use crate::config::Settings;
     use serde_json::json;
-    use std::{collections::BTreeMap, path::PathBuf};
+    use std::collections::BTreeMap;
 
     fn settings(bot_id: &str, bot_login: &str, owner_id: &str, owner_login: &str) -> Settings {
         let mut values = BTreeMap::new();
