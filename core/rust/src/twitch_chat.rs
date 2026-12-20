@@ -924,7 +924,7 @@ mod tests {
         let settings = settings("", "@MyBot", "", "");
         let identity = json!({"user_id": "123", "login": "mybot"});
         assert_eq!(
-            validate_authorization_identity("bot", &settings, &identity).unwrap(),
+            validate_authorization_identity("bot", "", "@MyBot", &identity).unwrap(),
             ("123".into(), "mybot".into())
         );
     }
@@ -933,7 +933,7 @@ mod tests {
     fn bot_authorization_rejects_wrong_login_before_token_is_saved() {
         let settings = settings("", "expectedbot", "", "");
         let identity = json!({"user_id": "123", "login": "otherbot"});
-        let error = validate_authorization_identity("bot", &settings, &identity).unwrap_err();
+        let error = validate_authorization_identity("bot", "", "expectedbot", &identity).unwrap_err();
         assert!(error.contains("expectedbot"));
         assert!(error.contains("otherbot"));
     }
@@ -943,7 +943,7 @@ mod tests {
         let settings = settings("", "", "456", "OwnerName");
         let identity = json!({"user_id": "456", "login": "ownername"});
         assert_eq!(
-            validate_authorization_identity("owner", &settings, &identity).unwrap(),
+            validate_authorization_identity("owner", "456", "OwnerName", &identity).unwrap(),
             ("456".into(), "ownername".into())
         );
     }
@@ -952,10 +952,10 @@ mod tests {
     fn authorization_rejects_missing_account_id_and_unknown_role() {
         let settings = settings("", "", "", "");
         assert!(
-            validate_authorization_identity("bot", &settings, &json!({"login":"bot"})).is_err()
+            validate_authorization_identity("bot", "", "", &json!({"login":"bot"})).is_err()
         );
         assert!(
-            validate_authorization_identity("admin", &settings, &json!({"user_id":"1"})).is_err()
+            validate_authorization_identity("admin", "", "", &json!({"user_id":"1"})).is_err()
         );
     }
 }
