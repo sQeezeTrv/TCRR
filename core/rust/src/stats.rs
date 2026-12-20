@@ -118,21 +118,34 @@ impl StreamStats {
         if stats.schema_version == 0 {
             let backup = path.with_file_name("stream_stats.json.pre-v1.bak");
             if !backup.exists() {
-                let mut file = OpenOptions::new()
+                match OpenOptions::new()
                     .write(true)
                     .create_new(true)
                     .open(&backup)
-                    .map_err(|error| {
-                        format!(
+                {
+                    Ok(mut file) => {
+                        let backup_result = file
+                            .write_all(&bytes)
+                            .and_then(|_| file.sync_all());
+                        if let Err(error) = backup_result {
+                            // Do not leave a partial file that a later launch
+                            // could mistake for a completed backup.
+                            let _ = fs::remove_file(&backup);
+                            return Err(format!(
+                                "не удалось надёжно сохранить резервную копию: {error}"
+                            ));
+                        }
+                    }
+                    Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => {
+                        // Another process completed the one-time backup first.
+                    }
+                    Err(error) => {
+                        return Err(format!(
                             "не удалось создать резервную копию {}: {error}",
                             backup.display()
-                        )
-                    })?;
-                file.write_all(&bytes)
-                    .map_err(|error| format!("не удалось записать резервную копию: {error}"))?;
-                file.sync_all().map_err(|error| {
-                    format!("не удалось синхронизировать резервную копию: {error}")
-                })?;
+                        ));
+                    }
+                }
             }
             stats.schema_version = SCHEMA_VERSION;
             stats.persistence_enabled = true;
