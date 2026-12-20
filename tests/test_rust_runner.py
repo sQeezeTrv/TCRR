@@ -47,5 +47,46 @@ class RustBotRunnerTests(unittest.TestCase):
             self.assertTrue(any("SHA256:" in line for line in received))
 
 
+    def test_tracks_recording_stop_when_hashing_fails(self):
+        while True:
+            try:
+                log_queue.get_nowait()
+            except queue.Empty:
+                break
+
+        with tempfile.TemporaryDirectory() as directory:
+            binary = Path(directory) / "fake-tcrr"
+            binary.write_text(
+                "#!/usr/bin/env python3\\n"
+                "import time\\n"
+                "print('Запись начата: sample.txt', flush=True)\\n"
+                "time.sleep(0.2)\\n"
+                "print('Запись остановлена: sample.txt | ошибка хэша: permission denied', flush=True)\\n"
+                "time.sleep(0.5)\\n",
+                encoding="utf-8",
+            )
+            binary.chmod(0o755)
+            runner = RustBotRunner()
+            with patch("core.rust_runner.find_rust_binary", return_value=binary):
+                self.assertTrue(runner.start(None))
+                deadline = time.monotonic() + 2.0
+                received = []
+                while time.monotonic() < deadline:
+                    try:
+                        line = log_queue.get(timeout=0.05)[1]
+                        received.append(line)
+                    except queue.Empty:
+                        pass
+                    if any("ошибка хэша" in line for line in received):
+                        break
+
+                self.assertTrue(any("ошибка хэша" in line for line in received))
+                self.assertEqual(runner.recording_count, 0)
+                self.assertTrue(runner.is_running)
+                runner.join(timeout=2.0)
+
+            self.assertEqual(runner.last_exit_code, 0)
+
+
 if __name__ == "__main__":
     unittest.main()
