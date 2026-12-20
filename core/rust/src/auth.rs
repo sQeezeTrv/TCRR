@@ -52,3 +52,75 @@ pub fn auth_issues(settings: &Settings, accepted_ids: &[String]) -> Vec<AuthIssu
     }
     out
 }
+
+
+/// Validate the Twitch account returned by Device Code OAuth before persisting its token.
+pub fn validate_identity(
+    role: &str,
+    expected_id: &str,
+    expected_login: &str,
+    identity: &serde_json::Value,
+) -> Result<(String, String), String> {
+    if !matches!(role, "bot" | "owner") {
+        return Err(format!("Неизвестная роль OAuth: {role}"));
+    }
+    let user_id = identity["user_id"]
+        .as_str()
+        .filter(|value| !value.is_empty())
+        .ok_or("Twitch не вернул ID авторизованного аккаунта")?
+        .to_string();
+    let expected_id = expected_id.trim();
+    if !expected_id.is_empty()
+        && expected_id.chars().all(|c| c.is_ascii_digit())
+        && user_id != expected_id
+    {
+        return Err(format!(
+            "OAuth {role}: ожидался ID {expected_id}, получен {user_id}"
+        ));
+    }
+    let login = identity["login"]
+        .as_str()
+        .unwrap_or("")
+        .trim()
+        .trim_start_matches('@')
+        .to_lowercase();
+    let expected_login = expected_login
+        .trim()
+        .trim_start_matches('@')
+        .to_lowercase();
+    if !expected_login.is_empty() && login != expected_login {
+        return Err(format!(
+            "OAuth {role}: ожидался логин «{expected_login}», получен «{}»",
+            if login.is_empty() { "не указан" } else { &login }
+        ));
+    }
+    Ok((user_id, login))
+}
+
+#[cfg(test)]
+mod identity_tests {
+    use super::validate_identity;
+    use serde_json::json;
+
+    #[test]
+    fn validates_login_case_insensitively_and_normalizes_at_prefix() {
+        let identity = json!({"user_id":"123", "login":"MyBot"});
+        assert_eq!(
+            validate_identity("bot", "", "@mybot", &identity).unwrap(),
+            ("123".into(), "mybot".into())
+        );
+    }
+
+    #[test]
+    fn rejects_wrong_numeric_id_and_wrong_login() {
+        let identity = json!({"user_id":"123", "login":"other"});
+        assert!(validate_identity("owner", "456", "", &identity).unwrap_err().contains("456"));
+        assert!(validate_identity("bot", "", "expected", &identity).unwrap_err().contains("expected"));
+    }
+
+    #[test]
+    fn rejects_missing_user_id_and_unknown_role() {
+        assert!(validate_identity("bot", "", "", &json!({"login":"bot"})).is_err());
+        assert!(validate_identity("admin", "", "", &json!({"user_id":"1"})).is_err());
+    }
+}
