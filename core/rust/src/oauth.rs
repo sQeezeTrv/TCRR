@@ -243,7 +243,7 @@ impl TwitchOAuth {
         }
         let response = self
             .http
-            .get(format!("{}{}", self.base_url, "/helix/users"))
+            .get("https://api.twitch.tv/helix/users")
             .query(&[("login", name)])
             .header("Client-Id", client_id)
             .bearer_auth(token)
