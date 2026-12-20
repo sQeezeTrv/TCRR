@@ -919,7 +919,8 @@ mod tests {
     #[test]
     fn bot_authorization_rejects_wrong_login_before_token_is_saved() {
         let identity = json!({"user_id": "123", "login": "otherbot"});
-        let error = validate_authorization_identity("bot", "", "expectedbot", &identity).unwrap_err();
+        let error =
+            validate_authorization_identity("bot", "", "expectedbot", &identity).unwrap_err();
         assert!(error.contains("expectedbot"));
         assert!(error.contains("otherbot"));
     }
