@@ -270,7 +270,7 @@ impl TwitchOAuth {
     ) -> Result<(String, String), OAuthError> {
         let response = self
             .http
-            .post(TOKEN_URL)
+            .post(format!("{}{}", self.base_url, "/oauth2/token"))
             .form(&[
                 ("client_id", client_id),
                 ("grant_type", "refresh_token"),
@@ -306,8 +306,19 @@ impl TwitchOAuth {
         client_id: &str,
         user_id: &str,
     ) -> Result<String, OAuthError> {
+        self.saved_access_token_at(client_id, user_id, crate::paths::database_file())
+            .await
+    }
+
+    /// Same token lifecycle with an explicit database path for isolated tests.
+    pub async fn saved_access_token_at(
+        &self,
+        client_id: &str,
+        user_id: &str,
+        database_path: impl AsRef<std::path::Path>,
+    ) -> Result<String, OAuthError> {
         static LOCKS: OnceLock<StdMutex<HashMap<String, Arc<Mutex<()>>>>> = OnceLock::new();
-        let path = crate::paths::database_file();
+        let path = database_path.as_ref().to_path_buf();
         let uid = user_id.trim();
         if uid.is_empty() {
             return Err(OAuthError(
