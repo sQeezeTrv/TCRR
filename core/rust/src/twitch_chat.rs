@@ -199,47 +199,6 @@ async fn end_recording(state: &RecordingState) -> Option<String> {
     })
 }
 
-fn validate_authorization_identity(
-    role: &str,
-    settings: &Settings,
-    identity: &Value,
-) -> Result<(String, String), String> {
-    let (expected_id, expected_login) = match role {
-        "bot" => (&settings.bot_id, &settings.bot_login),
-        "owner" => (&settings.owner_id, &settings.owner_login),
-        _ => return Err(format!("Неизвестная роль OAuth: {role}")),
-    };
-    let user_id = identity["user_id"]
-        .as_str()
-        .filter(|value| !value.is_empty())
-        .ok_or("Twitch не вернул ID авторизованного аккаунта")?
-        .to_string();
-    let login = identity["login"]
-        .as_str()
-        .unwrap_or("")
-        .trim()
-        .trim_start_matches('@')
-        .to_lowercase();
-    if !expected_id.trim().is_empty() && user_id != expected_id.trim() {
-        return Err(format!(
-            "OAuth {role}: ожидался ID {}, получен {user_id}",
-            expected_id.trim()
-        ));
-    }
-    let expected_login = expected_login.trim().trim_start_matches('@').to_lowercase();
-    if !expected_login.is_empty() && login != expected_login {
-        return Err(format!(
-            "OAuth {role}: ожидался логин «{expected_login}», получен «{}»",
-            if login.is_empty() {
-                "не указан"
-            } else {
-                &login
-            }
-        ));
-    }
-    Ok((user_id, login))
-}
-
 fn claim_auth_request(pending: &mut HashSet<String>, role: &str) -> bool {
     matches!(role, "bot" | "owner") && pending.insert(role.to_string())
 }
@@ -263,7 +222,17 @@ async fn authorize_role(role: String, settings: Settings) {
             return;
         }
     };
-    let (user_id, login) = match validate_authorization_identity(&role, &settings, &result) {
+    let (expected_id, expected_login) = if role == "bot" {
+        (&settings.bot_id, &settings.bot_login)
+    } else {
+        (&settings.owner_id, &settings.owner_login)
+    };
+    let (user_id, login) = match crate::auth::validate_identity(
+        &role,
+        expected_id,
+        expected_login,
+        &result,
+    ) {
         Ok(identity) => identity,
         Err(error) => {
             runtime_error!("{error}. Токен не сохранён.");
@@ -918,7 +887,8 @@ pub async fn run(settings: Settings) -> Result<(), String> {
 
 #[cfg(test)]
 mod tests {
-    use super::{chat_name, claim_auth_request, validate_authorization_identity};
+    use super::{chat_name, claim_auth_request};
+    use crate::auth::validate_identity as validate_authorization_identity;
     use crate::config::Settings;
     use serde_json::json;
     use std::collections::BTreeMap;
