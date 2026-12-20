@@ -53,7 +53,6 @@ pub fn auth_issues(settings: &Settings, accepted_ids: &[String]) -> Vec<AuthIssu
     out
 }
 
-
 /// Validate the Twitch account returned by Device Code OAuth before persisting its token.
 pub fn validate_identity(
     role: &str,
@@ -96,7 +95,11 @@ pub fn validate_identity(
     if !expected_login.is_empty() && login != expected_login {
         return Err(format!(
             "OAuth {role}: ожидался логин «{expected_login}», получен «{}»",
-            if login.is_empty() { "не указан" } else { &login }
+            if login.is_empty() {
+                "не указан"
+            } else {
+                &login
+            }
         ));
     }
     Ok((user_id, login))
@@ -119,8 +122,12 @@ mod identity_tests {
     #[test]
     fn rejects_wrong_numeric_id_and_wrong_login() {
         let identity = json!({"user_id":"123", "login":"other"});
-        assert!(validate_identity("owner", "456", "", &identity).unwrap_err().contains("456"));
-        assert!(validate_identity("bot", "", "expected", &identity).unwrap_err().contains("expected"));
+        assert!(validate_identity("owner", "456", "", &identity)
+            .unwrap_err()
+            .contains("456"));
+        assert!(validate_identity("bot", "", "expected", &identity)
+            .unwrap_err()
+            .contains("expected"));
     }
 
     #[test]
