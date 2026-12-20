@@ -158,9 +158,32 @@ impl TwitchOAuth {
                     ("grant_type", "urn:ietf:params:oauth:grant-type:device_code"),
                 ])
                 .send()
-                .await?;
+                .await;
+            let response = match response {
+                Ok(response) => response,
+                Err(error) => {
+                    crate::setup::info(format!(
+                        "Временная ошибка сети при ожидании авторизации Twitch: {error}"
+                    ));
+                    continue;
+                }
+            };
             let status = response.status();
-            let mut result: Value = response.json().await?;
+            let mut result: Value = match response.json().await {
+                Ok(result) => result,
+                Err(error) => {
+                    crate::setup::info(format!(
+                        "Twitch вернул временно нечитаемый ответ авторизации: {error}"
+                    ));
+                    continue;
+                }
+            };
+            if status == StatusCode::TOO_MANY_REQUESTS || status.is_server_error() {
+                crate::setup::info(format!(
+                    "Twitch временно недоступен при авторизации (HTTP {status}); повторяю."
+                ));
+                continue;
+            }
             if status == StatusCode::OK {
                 if result["access_token"].as_str().unwrap_or("").is_empty()
                     || result["refresh_token"].as_str().unwrap_or("").is_empty()
@@ -352,7 +375,33 @@ fn open_verification_page(url: &str) {
         .spawn();
 }
 
-#[cfg(not(target_os = "linux"))]
+#[cfg(target_os = "windows")]
+fn open_verification_page(url: &str) {
+    if url.is_empty() {
+        return;
+    }
+    let _ = std::process::Command::new("cmd")
+        .args(["/C", "start", "", url])
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .spawn();
+}
+
+#[cfg(target_os = "macos")]
+fn open_verification_page(url: &str) {
+    if url.is_empty() {
+        return;
+    }
+    let _ = std::process::Command::new("open")
+        .arg(url)
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .spawn();
+}
+
+#[cfg(not(any(target_os = "linux", target_os = "windows", target_os = "macos")))]
 fn open_verification_page(_url: &str) {}
 
 #[cfg(test)]
