@@ -201,7 +201,13 @@ impl BotSupervisor {
             let delay = delays[self.attempt.min(delays.len() - 1)];
             self.attempt += 1;
             eprintln!("Бот завершился с {status}; перезапуск через {delay} сек (попытка {}, всего перезапусков {})",self.attempt,self.restarts);
-            tokio::time::sleep(Duration::from_secs(delay)).await;
+            tokio::select! {
+                signal = &mut shutdown => {
+                    signal?;
+                    return Ok(());
+                }
+                _ = tokio::time::sleep(Duration::from_secs(delay)) => {}
+            }
             self.restarts += 1;
         }
     }
