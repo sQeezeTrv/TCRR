@@ -57,12 +57,12 @@ class RustBotRunnerTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             binary = Path(directory) / "fake-tcrr"
             binary.write_text(
-                "#!/usr/bin/env python3\\n"
-                "import time\\n"
-                "print('Запись начата: sample.txt', flush=True)\\n"
-                "time.sleep(0.2)\\n"
-                "print('Запись остановлена: sample.txt | ошибка хэша: permission denied', flush=True)\\n"
-                "time.sleep(0.5)\\n",
+                "#!/usr/bin/env python3\n"
+                "import time\n"
+                "print('Запись начата: sample.txt', flush=True)\n"
+                "time.sleep(0.2)\n"
+                "print('Запись остановлена: sample.txt | ошибка хэша: permission denied', flush=True)\n"
+                "time.sleep(0.5)\n",
                 encoding="utf-8",
             )
             binary.chmod(0o755)
