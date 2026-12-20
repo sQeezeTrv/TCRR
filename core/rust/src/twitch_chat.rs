@@ -579,10 +579,10 @@ pub async fn run(settings: Settings) -> Result<(), String> {
             }
         };
         let (mut write, mut read) = stream.split();
-        let welcome = match tokio::time::timeout(
-            Duration::from_secs(10),
-            read_eventsub_welcome(&mut read),
-        ).await {
+        let welcome =
+            match tokio::time::timeout(Duration::from_secs(10), read_eventsub_welcome(&mut read))
+                .await
+            {
             Ok(Ok(welcome)) => welcome,
             Ok(Err(error)) => {
                 crate::setup::runtime_status("reconnecting");
@@ -598,7 +598,16 @@ pub async fn run(settings: Settings) -> Result<(), String> {
                     }
                     _ = tokio::time::sleep(Duration::from_secs(5)) => {}
                 }
-                if !process_control_commands(&settings, &channel, &token, &state, process_start, &mut auto_started).await {
+                if !process_control_commands(
+                    &settings,
+                    &channel,
+                    &token,
+                    &state,
+                    process_start,
+                    &mut auto_started,
+                )
+                .await
+                {
                     return Ok(());
                 }
                 continue;
