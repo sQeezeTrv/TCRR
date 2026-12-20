@@ -14,7 +14,6 @@ from .settings_panel import build_settings_panel
 from .dashboard import Dashboard
 from .stream_stats import StreamStatsPanel
 from .viewer_lookup import ViewerLookupPanel
-from .moments import MomentsPanel
 from .workspace_pages import WorkspacePages
 from .controllers.bot_controller import BotControlMixin
 from .controllers.tray_controller import TrayMixin
@@ -182,12 +181,10 @@ class MainWindow(BotControlMixin, TrayMixin, QMainWindow):
                 core.Settings.from_values(self._form_values()).owner_id,
             ),
         )
-        self.moments_panel = MomentsPanel(self._current_recording_path, self._open_moment_recording)
         self.content_stack.addWidget(self.dashboard)
         self.content_stack.addWidget(self.tabs)
         self.content_stack.addWidget(self.stats_panel)
         self.content_stack.addWidget(self.viewer_panel)
-        self.content_stack.addWidget(self.moments_panel)
         self.workspace = WorkspacePages(self)
         for page in self.workspace.pages.values():
             self.content_stack.addWidget(page)
@@ -251,7 +248,6 @@ class MainWindow(BotControlMixin, TrayMixin, QMainWindow):
         self.stats_btn = nav_button("▥", "Статистика", "Статистика Twitch-эфиров", self.show_statistics)
         self.viewer_btn = nav_button("◎", "Зрители", "Публичный поиск информации о зрителе Twitch", self.show_viewers)
         self.participants_btn = nav_button("♙", "Участники", "Профили и статистика участников по всему архиву", lambda: self.show_workspace("participants"))
-        self.moments_btn = nav_button("◆", "Моменты", "Личные маркеры интересных моментов", self.show_moments)
         self.search_btn = nav_button("⌕", "Поиск", "Поиск по всему архиву", lambda: self.show_workspace("search"))
         self.reports_btn = nav_button("▤", "Отчёты", "Аналитика отдельных записей", lambda: self.show_workspace("reports"))
         self.archive_btn = nav_button("▣", "Архив", "Размер и целостность записей", lambda: self.show_workspace("archive"))
@@ -375,26 +371,6 @@ class MainWindow(BotControlMixin, TrayMixin, QMainWindow):
         self.show_viewers()
         self._show_window()
         self.viewer_panel.search()
-
-    def show_moments(self) -> None:
-        self.moments_btn.setChecked(True)
-        self.content_stack.setCurrentWidget(self.moments_panel)
-        self.moments_panel.refresh()
-
-    def _current_recording_path(self):
-        active = next(iter(self.rec_panel._active), None)
-        if active:
-            return active
-        if self.rec_panel._all_files:
-            return str(self.rec_panel._all_files[0])
-        return None
-
-    def _open_moment_recording(self, path: str) -> None:
-        target = Path(path)
-        if target.is_file():
-            self.rec_panel.read_path(target)
-            self.show_recordings()
-            self._show_window()
 
     def show_workspace(self, key: str) -> None:
         button = getattr(self, f"{key}_btn", None)
@@ -659,8 +635,6 @@ class MainWindow(BotControlMixin, TrayMixin, QMainWindow):
         self.act_rec_stop = action(m, "Остановить запись чата", lambda: self._send_rec_command("stop"), "Shift+F6")
         self.act_rec_start.setEnabled(False)
         self.act_rec_stop.setEnabled(False)
-        m.addSeparator()
-        action(m, "Поставить маркер момента", self.moments_panel.add_marker, "F7")
         m.addSeparator()
         self.act_auth_bot = action(m, "Авторизовать бота…", lambda: self._open_auth(core.BOT_SCOPES))
         self.act_auth_owner = action(m, "Авторизовать владельца…", lambda: self._open_auth(core.OWNER_SCOPES))
