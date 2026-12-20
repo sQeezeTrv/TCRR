@@ -150,7 +150,6 @@ fn token_pair(identity: &serde_json::Value) -> Result<(String, String), String> 
     Ok((access.to_string(), refresh.to_string()))
 }
 
-
 /// Check the identity returned by Twitch against the configured bot account.
 fn validate_bot_identity(
     identity: &serde_json::Value,
