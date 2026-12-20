@@ -239,6 +239,10 @@ fn validate_authorization_identity(
     Ok((user_id, login))
 }
 
+fn claim_auth_request(pending: &mut HashSet<String>, role: &str) -> bool {
+    matches!(role, "bot" | "owner") && pending.insert(role.to_string())
+}
+
 async fn authorize_role(role: String, settings: Settings) {
     let scopes = match role.as_str() {
         "bot" => crate::auth::BOT_SCOPES,
@@ -596,7 +600,7 @@ pub async fn run(settings: Settings) -> Result<(), String> {
                     if let Ok(roles) = control::drain_auth_requests() {
                         for role in roles {
                             let mut pending = auth_in_flight.lock().await;
-                            if !pending.insert(role.clone()) {
+                            if !claim_auth_request(&mut pending, &role) {
                                 continue;
                             }
                             drop(pending);
@@ -911,7 +915,7 @@ pub async fn run(settings: Settings) -> Result<(), String> {
 
 #[cfg(test)]
 mod tests {
-    use super::{chat_name, validate_authorization_identity};
+    use super::{chat_name, claim_auth_request, validate_authorization_identity};
     use crate::config::Settings;
     use serde_json::json;
     use std::{collections::BTreeMap, path::PathBuf};
@@ -929,11 +933,12 @@ mod tests {
     #[test]
     fn auth_request_deduplication_allows_only_one_active_flow_per_role() {
         let mut pending = std::collections::HashSet::new();
-        assert!(pending.insert("bot".to_string()));
-        assert!(!pending.insert("bot".to_string()));
-        assert!(pending.insert("owner".to_string()));
+        assert!(claim_auth_request(&mut pending, "bot"));
+        assert!(!claim_auth_request(&mut pending, "bot"));
+        assert!(claim_auth_request(&mut pending, "owner"));
         pending.remove("bot");
-        assert!(pending.insert("bot".to_string()));
+        assert!(claim_auth_request(&mut pending, "bot"));
+        assert!(!claim_auth_request(&mut pending, "unknown"));
     }
 
     #[test]
