@@ -182,16 +182,25 @@ impl StreamStats {
     }
 
     fn save_if_due(&mut self) {
-        if !self.dirty || self.last_saved.is_some_and(|last| last.elapsed() < std::time::Duration::from_secs(10)) {
+        if !self.dirty
+            || self.last_saved.is_some_and(|last| {
+                last.elapsed() < std::time::Duration::from_secs(10)
+            })
+        {
             return;
         }
         self.save_now();
     }
 
     fn save_now(&mut self) {
-        if !self.dirty { return; }
+        if !self.dirty {
+            return;
+        }
         match self.save() {
-            Ok(()) => { self.dirty = false; self.last_saved = Some(Instant::now()); }
+            Ok(()) => {
+                self.dirty = false;
+                self.last_saved = Some(Instant::now());
+            }
             Err(error) => eprintln!("Не удалось сохранить stream_stats.json: {error}"),
         }
     }
@@ -211,5 +220,13 @@ impl StreamStats {
     }
     pub fn now() -> i64 {
         now()
+    }
+}
+
+impl Drop for StreamStats {
+    fn drop(&mut self) {
+        // Preserve the latest in-memory counters if shutdown happens between
+        // periodic persistence intervals.
+        self.save_now();
     }
 }
