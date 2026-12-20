@@ -712,16 +712,19 @@ pub async fn run(settings: Settings) -> Result<(), String> {
                                 }
                             }
                             Ok(None) => {
-                                if stats.current().is_some() {
-                                    stats.finish(StreamStats::now());
-                                    message_count = 0;
-                                    chatters.clear();
-                                }
-                                if was_live {
+                                // Require two successful offline responses before
+                                // closing analytics or the automatic recording.
+                                // A transient API error does not end the session.
+                                if was_live || stats.current().is_some() {
                                     offline_polls += 1;
                                     if offline_polls >= 2 {
                                         was_live = false;
                                         offline_polls = 0;
+                                        if stats.current().is_some() {
+                                            stats.finish(StreamStats::now());
+                                            message_count = 0;
+                                            chatters.clear();
+                                        }
                                         if auto_started {
                                             auto_started = false;
                                             if let Some(message) = end_recording(&state).await {
