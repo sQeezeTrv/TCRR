@@ -1,0 +1,21 @@
+//! Rust implementation of the portable TCRR core.
+//!
+//! The crate contains the settings/storage, Twitch OAuth and Helix, recording,
+//! chat runtime, process/service, and archive/statistics layers. The PySide6
+//! application still uses the Python-facing process and logging adapters.
+pub mod archive;
+pub mod auth;
+pub mod bootstrap;
+pub mod config;
+pub mod control;
+pub mod database;
+pub mod eventsub;
+pub mod helix;
+pub mod oauth;
+pub mod paths;
+pub mod recording;
+pub mod runner;
+pub mod service;
+pub mod setup;
+pub mod stats;
+pub mod twitch_chat;

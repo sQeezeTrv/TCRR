@@ -1,0 +1,12 @@
+# Core runtime dependencies
+# Python 3.11+
+twitchio>=3.0,<4.0
+aiohttp>=3.9
+asqlite @ git+https://github.com/Rapptz/asqlite.git
+
+# Desktop interface
+PySide6>=6.6
+
+# Optional conveniences used when available
+python-dotenv>=1.0
+certifi>=2024.2.2

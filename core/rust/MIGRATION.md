@@ -1,0 +1,40 @@
+# Rust core migration
+
+The Rust crate is in `core/rust`. It builds the `tcrr` executable and keeps the
+existing file, SQLite, and environment formats so it can work with TCRR data.
+The Python package remains in place because the PySide6 application still
+imports it; this crate does not yet replace the GUI's process and logging IPC.
+
+## Module coverage
+
+| Python core | Rust implementation | Coverage and remaining differences |
+|---|---|---|
+| `__init__.py` | `src/lib.rs` | Rust crate module exports; Python star-import compatibility is not needed by the CLI and remains in the GUI-facing Python package. |
+| `paths.py` | `src/paths.rs` | Storage paths, directory creation, and legacy paths. Frozen-build and full platform packaging behavior still need validation. |
+| `config.py` | `src/config.rs` | Settings, dotenv loading, defaults, and private atomic saves. Parser parity across unusual dotenv syntax is not exhaustive. |
+| `control.py` | `src/control.rs` | Atomic recording start/stop commands, runtime shutdown, and auth requests. |
+| `database.py` | `src/database.rs` | Existing SQLite token table, load/upsert, and Unix permissions. TwitchIO EventSub objects are not part of the Rust runtime. |
+| `helix.py` | `src/helix.rs` | App and user token requests, 401 retry, ID/login resolution, stream/profile/follower queries, badges, and EventSub subscription/chat-send API calls. The OAuth callback and Python settings-object integration differ. |
+| `public_auth.py` | `src/oauth.rs` | Device Code, validation, refresh rotation, saved-token access, and account resolution. Browser callback flow is not ported. |
+| `runner.py` startup | `src/bootstrap.rs` | Custom ID resolution and shared-app bot login/token persistence, plus owner lookup. Device Code currently reports the URL/code in the process log instead of opening a browser. |
+| `rec.py` | `src/recording.rs`, `src/twitch_chat.rs` | Recording files, cleanup, hashes, metadata, EventSub chat messages, commands, and auto-record transitions. EventSub reconnect and at-least-once message deduplication are implemented; live Twitch verification remains outstanding. |
+| `bot.py` | `src/twitch_chat.rs`, `src/eventsub.rs` | EventSub WebSocket connection, chat subscription, message handling, reconnect, recording controls, periodic stream/follower checks, file logging, and graceful shutdown. Tokens use the existing SQLite schema; GUI-specific TwitchIO token callbacks are not ported. Live Twitch verification remains outstanding. |
+| `runner.py` | `src/runner.rs` | Child process start/stop and state. Stop sends the separate `shutdown` command and waits for recording finalization. It does not provide the Python multiprocessing queue contract to the current GUI. |
+| `service.py` | `src/service.rs` | Single-instance lock, restart supervisor, panic crash log, and Linux/Windows autostart. Qt local-instance channel and complete OS-specific behavior are not integrated. |
+| `auth.py` | `src/auth.rs` | Scope constants and missing-token diagnostics. |
+| `setup.py` | `src/setup.rs` | Bounded log queue, rotating file sink (wired to Rust runtime), and recording counter primitives. Python GUI handler/queue wiring is not connected. |
+| archive/statistics data paths | `src/archive.rs`, `src/stats.rs` | Archive listing, streamed message parsing, participant/search operations, and stream statistics persistence. Qt pages and charts remain Python. |
+| `__main__.py` | `src/main.rs` | CLI entry points for config/auth, OAuth, stream/profile/follower queries, control, archive, runtime, and service. |
+
+## Check
+
+From this directory run `cargo test` and `cargo clippy --all-targets -- -D warnings`.
+The current contract tests cover config parsing, SQLite compatibility, recording
+files, archive parsing/control, auth status, graceful runner shutdown, rotating
+logs, and stream statistics. They do not exercise Twitch network calls or the
+PySide6 integration.
+
+The Python modules are retained as the active GUI-facing implementation until a
+stable Rust-to-GUI process protocol is connected and validated. Treat the Rust
+runtime as a parallel implementation during this transition, not a drop-in GUI
+replacement yet.
