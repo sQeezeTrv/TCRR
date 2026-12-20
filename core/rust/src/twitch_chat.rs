@@ -479,10 +479,12 @@ pub async fn run(settings: Settings) -> Result<(), String> {
             }
         }
         let websocket_url = next_url.take().unwrap_or_else(|| EVENTSUB_URL.to_string());
+        crate::setup::runtime_status("connecting");
         runtime_info!("Подключение к Twitch EventSub для #{channel}...");
         let (stream, _) = match connect_async(&websocket_url).await {
             Ok(connection) => connection,
             Err(e) => {
+                crate::setup::runtime_status("reconnecting");
                 runtime_error!("Подключение не удалось: {e}");
                 needs_subscription = true;
                 tokio::select! {
@@ -521,12 +523,14 @@ pub async fn run(settings: Settings) -> Result<(), String> {
                 .subscribe_chat_message(&owner_id, &settings.bot_id, &session_id)
                 .await
             {
+                crate::setup::runtime_status("reconnecting");
                 runtime_error!("Не удалось подписаться на Twitch EventSub: {error}");
                 needs_subscription = true;
                 tokio::time::sleep(Duration::from_secs(5)).await;
                 continue;
             }
             needs_subscription = false;
+            crate::setup::runtime_status("connected");
             runtime_info!("Подписка EventSub на чат #{channel} оформлена.");
         }
         let mut keepalive_timeout = Duration::from_secs(keepalive_timeout_seconds.max(10));
@@ -817,6 +821,7 @@ pub async fn run(settings: Settings) -> Result<(), String> {
                 }
             }
         }
+        crate::setup::runtime_status("reconnecting");
         if !reconnecting {
             needs_subscription = true;
         }
