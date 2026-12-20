@@ -76,10 +76,7 @@ fn cleanup_removes_only_expired_recording_files_and_sidecars() {
     let dir = tempfile::tempdir().unwrap();
     let old = dir.path().join("channel_2020-01-02_03-04-05.txt");
     fs::write(&old, "old chat").unwrap();
-    let file = fs::OpenOptions::new()
-        .write(true)
-        .open(&old)
-        .unwrap();
+    let file = fs::OpenOptions::new().write(true).open(&old).unwrap();
     file.set_times(fs::FileTimes::new().set_modified(SystemTime::UNIX_EPOCH))
         .unwrap();
     let sidecar = recording::meta_path_for(&old);
