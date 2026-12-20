@@ -227,12 +227,8 @@ async fn authorize_role(role: String, settings: Settings) {
     } else {
         (&settings.owner_id, &settings.owner_login)
     };
-    let (user_id, login) = match crate::auth::validate_identity(
-        &role,
-        expected_id,
-        expected_login,
-        &result,
-    ) {
+    let (user_id, login) =
+        match crate::auth::validate_identity(&role, expected_id, expected_login, &result) {
         Ok(identity) => identity,
         Err(error) => {
             runtime_error!("{error}. Токен не сохранён.");
