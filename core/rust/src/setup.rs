@@ -47,6 +47,22 @@ pub fn info(message: impl AsRef<str>) {
     write_log("INFO", message);
 }
 
+/// Emit a machine-readable lifecycle event for the Python GUI adapter.
+pub fn recording_started(filename: &str) {
+    println!(
+        "TCRR_EVENT:{}",
+        serde_json::json!({"type": "recording_started", "filename": filename})
+    );
+}
+
+/// Emit a machine-readable lifecycle event before finalizing a recording.
+pub fn recording_stopped(filename: &str) {
+    println!(
+        "TCRR_EVENT:{}",
+        serde_json::json!({"type": "recording_stopped", "filename": filename})
+    );
+}
+
 pub fn warn(message: impl AsRef<str>) {
     let message = message.as_ref();
     eprintln!("{message}");
