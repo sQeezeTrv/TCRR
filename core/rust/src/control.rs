@@ -144,8 +144,11 @@ mod tests {
         let started = now_ns();
         // Match core/control.py: <time.time_ns()>_<command>.cmd, containing the command.
         for command in ["start", "stop"] {
-            fs::write(dir.path().join(format!("{}_{}.cmd", started + 1, command)), command)
-                .unwrap();
+            fs::write(
+                dir.path().join(format!("{}_{}.cmd", started + 1, command)),
+                command,
+            )
+            .unwrap();
         }
         assert_eq!(
             drain_commands_in(dir.path(), started).unwrap(),
@@ -158,7 +161,11 @@ mod tests {
     fn discards_stale_python_compatible_commands() {
         let dir = tempfile::tempdir().unwrap();
         let started = now_ns();
-        fs::write(dir.path().join(format!("{}_start.cmd", started - 1)), "start").unwrap();
+        fs::write(
+            dir.path().join(format!("{}_start.cmd", started - 1)),
+            "start",
+        )
+        .unwrap();
         assert!(drain_commands_in(dir.path(), started).unwrap().is_empty());
         assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 0);
     }
