@@ -199,11 +199,54 @@ async fn end_recording(state: &RecordingState) -> Option<String> {
     })
 }
 
+fn validate_authorization_identity(
+    role: &str,
+    settings: &Settings,
+    identity: &Value,
+) -> Result<(String, String), String> {
+    let (expected_id, expected_login) = match role {
+        "bot" => (&settings.bot_id, &settings.bot_login),
+        "owner" => (&settings.owner_id, &settings.owner_login),
+        _ => return Err(format!("Неизвестная роль OAuth: {role}")),
+    };
+    let user_id = identity["user_id"]
+        .as_str()
+        .filter(|value| !value.is_empty())
+        .ok_or("Twitch не вернул ID авторизованного аккаунта")?
+        .to_string();
+    let login = identity["login"]
+        .as_str()
+        .unwrap_or("")
+        .trim()
+        .trim_start_matches('@')
+        .to_lowercase();
+    if !expected_id.trim().is_empty() && user_id != expected_id.trim() {
+        return Err(format!(
+            "OAuth {role}: ожидался ID {}, получен {user_id}",
+            expected_id.trim()
+        ));
+    }
+    let expected_login = expected_login
+        .trim()
+        .trim_start_matches('@')
+        .to_lowercase();
+    if !expected_login.is_empty() && login != expected_login {
+        return Err(format!(
+            "OAuth {role}: ожидался логин «{expected_login}», получен «{}»",
+            if login.is_empty() { "не указан" } else { &login }
+        ));
+    }
+    Ok((user_id, login))
+}
+
 async fn authorize_role(role: String, settings: Settings) {
-    let scopes = if role == "bot" {
-        crate::auth::BOT_SCOPES
-    } else {
-        crate::auth::OWNER_SCOPES
+    let scopes = match role.as_str() {
+        "bot" => crate::auth::BOT_SCOPES,
+        "owner" => crate::auth::OWNER_SCOPES,
+        _ => {
+            runtime_error!("OAuth: неизвестная роль «{role}»");
+            return;
+        }
     };
     let result = match TwitchOAuth::new()
         .device_code_login(&settings.client_id, scopes)
@@ -215,35 +258,22 @@ async fn authorize_role(role: String, settings: Settings) {
             return;
         }
     };
-    let user_id = result["user_id"].as_str().unwrap_or("");
-    let expected = if role == "bot" {
-        &settings.bot_id
-    } else {
-        &settings.owner_id
+    let (user_id, login) = match validate_authorization_identity(&role, &settings, &result) {
+        Ok(identity) => identity,
+        Err(error) => {
+            runtime_error!("{error}. Токен не сохранён.");
+            return;
+        }
     };
-    if !expected.is_empty() && user_id != expected {
-        runtime_error!("OAuth {role}: ожидался ID {expected}, получен {user_id}");
-        return;
-    }
-    if role == "owner"
-        && !settings.owner_login.is_empty()
-        && !result["login"]
-            .as_str()
-            .unwrap_or("")
-            .eq_ignore_ascii_case(&settings.owner_login)
-    {
-        runtime_error!("OAuth owner: выбран другой аккаунт");
-        return;
-    }
     let (Some(access), Some(refresh)) = (
         result["access_token"].as_str(),
         result["refresh_token"].as_str(),
     ) else {
-        runtime_error!("OAuth {role}: в ответе нет токенов");
+        runtime_error!("OAuth {role}: Twitch не вернул полную пару токенов");
         return;
     };
     let token = crate::database::Token {
-        user_id: user_id.into(),
+        user_id: user_id.clone(),
         token: access.into(),
         refresh: refresh.into(),
     };
@@ -253,14 +283,28 @@ async fn authorize_role(role: String, settings: Settings) {
         runtime_error!("OAuth {role}: save token: {e}");
         return;
     }
-    if role == "owner" && settings.owner_id.is_empty() {
-        if let Ok(mut values) = crate::config::load_env_values(false) {
-            values.insert("TWITCH_OWNER_ID".into(), user_id.into());
-            values.insert(
-                "TWITCH_OWNER_LOGIN".into(),
-                result["login"].as_str().unwrap_or("").into(),
-            );
-            let _ = crate::config::save_env_values(&values);
+
+    if settings.auto_save_ids {
+        match crate::config::load_env_values(false) {
+            Ok(mut values) => {
+                let (id_key, login_key) = if role == "bot" {
+                    ("TWITCH_BOT_ID", "TWITCH_BOT_LOGIN")
+                } else {
+                    ("TWITCH_OWNER_ID", "TWITCH_OWNER_LOGIN")
+                };
+                values.insert(id_key.into(), user_id.clone());
+                if !login.is_empty() {
+                    values.insert(login_key.into(), login.clone());
+                }
+                if let Err(error) = crate::config::save_env_values(&values) {
+                    runtime_error!("OAuth {role}: токен сохранён, но настройки не обновлены: {error}");
+                    return;
+                }
+            }
+            Err(error) => {
+                runtime_error!("OAuth {role}: токен сохранён, но настройки не прочитаны: {error}");
+                return;
+            }
         }
     }
     runtime_info!("OAuth {role}: токен сохранён для ID {user_id}");
@@ -854,7 +898,20 @@ pub async fn run(settings: Settings) -> Result<(), String> {
 
 #[cfg(test)]
 mod tests {
-    use super::chat_name;
+    use super::{chat_name, validate_authorization_identity};
+    use crate::config::Settings;
+    use serde_json::json;
+    use std::{collections::BTreeMap, path::PathBuf};
+
+    fn settings(bot_id: &str, bot_login: &str, owner_id: &str, owner_login: &str) -> Settings {
+        let mut values = BTreeMap::new();
+        values.insert("TWITCH_APP_MODE".into(), "shared".into());
+        values.insert("TWITCH_BOT_ID".into(), bot_id.into());
+        values.insert("TWITCH_BOT_LOGIN".into(), bot_login.into());
+        values.insert("TWITCH_OWNER_ID".into(), owner_id.into());
+        values.insert("TWITCH_OWNER_LOGIN".into(), owner_login.into());
+        Settings::from_values(&values)
+    }
 
     #[test]
     fn chat_name_preserves_display_name_and_login() {
@@ -863,5 +920,41 @@ mod tests {
             "Cool Viewer (coolviewer)"
         );
         assert_eq!(chat_name("coolviewer", "coolviewer"), "coolviewer");
+    }
+
+    #[test]
+    fn bot_authorization_checks_configured_login_case_insensitively() {
+        let settings = settings("", "@MyBot", "", "");
+        let identity = json!({"user_id": "123", "login": "mybot"});
+        assert_eq!(
+            validate_authorization_identity("bot", &settings, &identity).unwrap(),
+            ("123".into(), "mybot".into())
+        );
+    }
+
+    #[test]
+    fn bot_authorization_rejects_wrong_login_before_token_is_saved() {
+        let settings = settings("", "expectedbot", "", "");
+        let identity = json!({"user_id": "123", "login": "otherbot"});
+        let error = validate_authorization_identity("bot", &settings, &identity).unwrap_err();
+        assert!(error.contains("expectedbot"));
+        assert!(error.contains("otherbot"));
+    }
+
+    #[test]
+    fn owner_authorization_checks_configured_id_and_login() {
+        let settings = settings("", "", "456", "OwnerName");
+        let identity = json!({"user_id": "456", "login": "ownername"});
+        assert_eq!(
+            validate_authorization_identity("owner", &settings, &identity).unwrap(),
+            ("456".into(), "ownername".into())
+        );
+    }
+
+    #[test]
+    fn authorization_rejects_missing_account_id_and_unknown_role() {
+        let settings = settings("", "", "", "");
+        assert!(validate_authorization_identity("bot", &settings, &json!({"login":"bot"})).is_err());
+        assert!(validate_authorization_identity("admin", &settings, &json!({"user_id":"1"})).is_err());
     }
 }
