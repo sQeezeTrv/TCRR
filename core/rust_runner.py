@@ -55,6 +55,7 @@ class RustBotRunner:
         self._forced = False
         self._started_mono = 0.0
         self._active_recordings: set[str] = set()
+        self._runtime_status = "stopped"
         self.last_exit_code: int | None = None
         self.last_exit_requested = False
         self.last_run_seconds = 0.0
@@ -73,6 +74,10 @@ class RustBotRunner:
     def recording_count(self) -> int:
         return len(self._active_recordings) if self.is_running else 0
 
+    @property
+    def runtime_status(self) -> str:
+        return self._runtime_status if self.is_running else "stopped"
+
     def start(self, settings) -> bool:
         if self.is_running:
             return False
@@ -88,6 +93,8 @@ class RustBotRunner:
         self._stopping = False
         self._forced = False
         self._active_recordings.clear()
+        self._runtime_status = "stopped"
+        self._runtime_status = "starting"
         core._gui_log(logging.INFO, f"Запуск Rust-ядра: {binary}")
         try:
             proc = subprocess.Popen(
@@ -124,17 +131,26 @@ class RustBotRunner:
             return False
         try:
             event = json.loads(message[len(prefix):])
-            filename = str(event["filename"])
             event_type = event["type"]
         except (json.JSONDecodeError, KeyError, TypeError, ValueError):
             return False
-        if event_type == "recording_started":
-            self._active_recordings.add(filename)
-        elif event_type == "recording_stopped":
-            self._active_recordings.discard(filename)
-        else:
-            return False
-        return True
+        if event_type == "runtime_status":
+            status = event.get("status")
+            if status not in {"starting", "connecting", "connected", "reconnecting"}:
+                return False
+            self._runtime_status = status
+            return True
+        if event_type in {"recording_started", "recording_stopped"}:
+            try:
+                filename = str(event["filename"])
+            except (KeyError, TypeError, ValueError):
+                return False
+            if event_type == "recording_started":
+                self._active_recordings.add(filename)
+            else:
+                self._active_recordings.discard(filename)
+            return True
+        return False
 
     def _read_output(self, proc: subprocess.Popen) -> None:
         stream = proc.stdout
