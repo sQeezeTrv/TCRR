@@ -471,38 +471,29 @@ pub async fn run(settings: Settings) -> Result<(), String> {
     let mut needs_subscription = true;
     let mut seen_message_ids = HashSet::new();
     let mut message_order = VecDeque::new();
-    // Token validation is a network request. Do not perform it on every
-    // reconnect/runtime iteration; check once per minute and propagate rotations.
-    let mut last_token_check = Instant::now();
-
     loop {
-        if last_token_check.elapsed() >= Duration::from_secs(60) {
-            last_token_check = Instant::now();
-            match TwitchOAuth::new()
-                .saved_access_token(&settings.client_id, &settings.bot_id)
-                .await
-            {
-                Ok(refreshed) => {
-                    if refreshed != token {
-                        token = refreshed;
-                        bot_helix.set_access_token(token.clone()).await;
-                        stream_helix.set_access_token(token.clone()).await;
-                    }
-                }
-                Err(error) => {
-                    runtime_error!("Токен бота недоступен: {error}");
-                    tokio::select! {
-                        signal = &mut shutdown => {
-                            signal?;
-                            if let Some(message) = end_recording(&state).await {
-                                runtime_info!("{message}");
-                            }
-                            return Ok(());
+        match TwitchOAuth::new()
+            .saved_access_token(&settings.client_id, &settings.bot_id)
+            .await
+        {
+            Ok(refreshed) => {
+                token = refreshed;
+                bot_helix.set_access_token(token.clone()).await;
+                stream_helix.set_access_token(token.clone()).await;
+            }
+            Err(error) => {
+                runtime_error!("Токен бота недоступен: {error}");
+                tokio::select! {
+                    signal = &mut shutdown => {
+                        signal?;
+                        if let Some(message) = end_recording(&state).await {
+                            runtime_info!("{message}");
                         }
-                        _ = tokio::time::sleep(Duration::from_secs(5)) => {}
+                        return Ok(());
                     }
-                    continue;
+                    _ = tokio::time::sleep(Duration::from_secs(5)) => {}
                 }
+                continue;
             }
         }
         let websocket_url = next_url.take().unwrap_or_else(|| EVENTSUB_URL.to_string());
@@ -563,6 +554,8 @@ pub async fn run(settings: Settings) -> Result<(), String> {
         let mut keepalive_timeout = Duration::from_secs(keepalive_timeout_seconds.max(10));
         let mut last_event = Instant::now();
         let mut reconnecting = false;
+        let mut token_refresh = tokio::time::interval(Duration::from_secs(300));
+        token_refresh.tick().await;
         loop {
             tokio::select! {
                 signal = &mut shutdown => {
@@ -571,6 +564,24 @@ pub async fn run(settings: Settings) -> Result<(), String> {
                         runtime_info!("{message}");
                     }
                     return Ok(());
+                }
+                _ = token_refresh.tick() => {
+                    match TwitchOAuth::new()
+                        .saved_access_token(&settings.client_id, &settings.bot_id)
+                        .await
+                    {
+                        Ok(refreshed) => {
+                            if refreshed != token {
+                                token = refreshed;
+                                bot_helix.set_access_token(token.clone()).await;
+                                stream_helix.set_access_token(token.clone()).await;
+                                runtime_info!("Токен бота обновлён; клиенты Helix синхронизированы.");
+                            }
+                        }
+                        Err(error) => {
+                            runtime_error!("Не удалось проверить/обновить токен бота: {error}");
+                        }
+                    }
                 }
                 _ = ticker.tick() => {
                     if let Ok(roles) = control::drain_auth_requests() {
