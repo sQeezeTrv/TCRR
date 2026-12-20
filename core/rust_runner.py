@@ -136,7 +136,7 @@ class RustBotRunner:
             return False
         if event_type == "runtime_status":
             status = event.get("status")
-            if status not in {"starting", "connecting", "connected", "reconnecting"}:
+            if not isinstance(status, str) or status not in {"starting", "connecting", "connected", "reconnecting"}:
                 return False
             self._runtime_status = status
             return True
