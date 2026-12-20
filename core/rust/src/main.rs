@@ -208,17 +208,13 @@ async fn run() -> Result<(), String> {
         }
         Some("authorize") => {
             let role = args.next().ok_or("Укажите bot или owner")?;
-            let (id_key, login_key, expected_id, configured_login, scopes) = match role.as_str() {
+            let (id_key, login_key, scopes) = match role.as_str() {
                 "bot" => (
-                    "TWITCH_BOT_ID",
-                    "TWITCH_BOT_LOGIN",
                     "TWITCH_BOT_ID",
                     "TWITCH_BOT_LOGIN",
                     tcrr_core::auth::BOT_SCOPES,
                 ),
                 "owner" => (
-                    "TWITCH_OWNER_ID",
-                    "TWITCH_OWNER_LOGIN",
                     "TWITCH_OWNER_ID",
                     "TWITCH_OWNER_LOGIN",
                     tcrr_core::auth::OWNER_SCOPES,
@@ -275,7 +271,6 @@ async fn run() -> Result<(), String> {
             values.insert(id_key.into(), uid);
             values.insert(login_key.into(), login);
             tcrr_core::config::save_env_values(&values).map_err(|e| e.to_string())?;
-            let _ = (expected_id, configured_login);
             println!("Аккаунт авторизован и сохранён в локальной базе.");
             Ok(())
         }
