@@ -308,3 +308,98 @@ impl Drop for StreamStats {
         self.save_now();
     }
 }
+
+
+#[cfg(test)]
+mod tests {
+    use super::StreamStats;
+    use std::fs;
+
+    fn legacy_json() -> Vec<u8> {
+        serde_json::json!({
+            "sessions": [{
+                "stream_id": "stream-1",
+                "started_at": "2026-12-01T12:00:00Z",
+                "title": "Legacy stream",
+                "samples": [{"at": 100, "viewers": 12}],
+                "games": [],
+                "last_seen": 130
+            }],
+            "followers_last": 42,
+            "current": null,
+            "current_id": "",
+            "last_game": "",
+            "game_since": 0,
+            "last_sample": 0
+        })
+        .to_string()
+        .into_bytes()
+    }
+
+    #[test]
+    fn migrates_legacy_history_and_creates_backup_once() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("stream_stats.json");
+        let backup = dir.path().join("stream_stats.json.pre-v1.bak");
+        let original = legacy_json();
+        fs::write(&path, &original).unwrap();
+
+        let stats = StreamStats::load_from_path(&path).unwrap();
+        assert_eq!(stats.schema_version, super::SCHEMA_VERSION);
+        assert_eq!(stats.sessions.len(), 1);
+        assert_eq!(stats.sessions[0].stream_id, "stream-1");
+        assert_eq!(stats.followers_last, Some(42));
+        assert_eq!(fs::read(&backup).unwrap(), original);
+
+        let backup_contents = b"keep existing backup";
+        fs::write(&backup, backup_contents).unwrap();
+        fs::write(&path, legacy_json()).unwrap();
+        let _ = StreamStats::load_from_path(&path).unwrap();
+        assert_eq!(fs::read(&backup).unwrap(), backup_contents);
+    }
+
+    #[test]
+    fn malformed_file_is_preserved() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("stream_stats.json");
+        let original = b"{not valid json";
+        fs::write(&path, original).unwrap();
+
+        assert!(StreamStats::load_from_path(&path).is_err());
+        assert_eq!(fs::read(&path).unwrap(), original);
+    }
+
+    #[test]
+    fn future_schema_is_rejected_without_overwriting_file() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("stream_stats.json");
+        let original = br#"{"schema_version":999,"sessions":[],"followers_last":null,"current":null,"current_id":"","last_game":"","game_since":0,"last_sample":0}"#;
+        fs::write(&path, original).unwrap();
+
+        assert!(StreamStats::load_from_path(&path).is_err());
+        assert_eq!(fs::read(&path).unwrap(), original);
+    }
+
+    #[test]
+    fn missing_file_starts_with_current_schema() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("stream_stats.json");
+
+        let stats = StreamStats::load_from_path(&path).unwrap();
+        assert_eq!(stats.schema_version, super::SCHEMA_VERSION);
+        assert!(stats.sessions.is_empty());
+        assert!(!path.exists());
+    }
+
+    #[test]
+    fn current_schema_round_trips() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("stream_stats.json");
+        let stats = StreamStats::default();
+        stats.save_to_path(&path).unwrap();
+
+        let loaded = StreamStats::load_from_path(&path).unwrap();
+        assert_eq!(loaded.schema_version, super::SCHEMA_VERSION);
+        assert!(loaded.sessions.is_empty());
+    }
+}
