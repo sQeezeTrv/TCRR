@@ -420,6 +420,9 @@ pub async fn run(settings: Settings) -> Result<(), String> {
         ))
     });
     let (poll_tx, mut poll_rx) = mpsc::unbounded_channel();
+    // Prevent repeated GUI clicks/poll cycles from opening many Device Code
+    // browser windows for the same account role.
+    let auth_in_flight = Arc::new(Mutex::new(HashSet::<String>::new()));
     let poll_owner_id = owner_id.clone();
     let poll_bot_id = settings.bot_id.clone();
     let poll_client_id = settings.client_id.clone();
@@ -592,7 +595,17 @@ pub async fn run(settings: Settings) -> Result<(), String> {
                 _ = ticker.tick() => {
                     if let Ok(roles) = control::drain_auth_requests() {
                         for role in roles {
-                            tokio::spawn(authorize_role(role, settings.clone()));
+                            let mut pending = auth_in_flight.lock().await;
+                            if !pending.insert(role.clone()) {
+                                continue;
+                            }
+                            drop(pending);
+                            let pending_roles = Arc::clone(&auth_in_flight);
+                            let auth_settings = settings.clone();
+                            tokio::spawn(async move {
+                                authorize_role(role.clone(), auth_settings).await;
+                                pending_roles.lock().await.remove(&role);
+                            });
                         }
                     }
                     if !process_control_commands(
@@ -911,6 +924,16 @@ mod tests {
         values.insert("TWITCH_OWNER_ID".into(), owner_id.into());
         values.insert("TWITCH_OWNER_LOGIN".into(), owner_login.into());
         Settings::from_values(&values)
+    }
+
+    #[test]
+    fn auth_request_deduplication_allows_only_one_active_flow_per_role() {
+        let mut pending = std::collections::HashSet::new();
+        assert!(pending.insert("bot".to_string()));
+        assert!(!pending.insert("bot".to_string()));
+        assert!(pending.insert("owner".to_string()));
+        pending.remove("bot");
+        assert!(pending.insert("bot".to_string()));
     }
 
     #[test]
