@@ -530,9 +530,9 @@ pub async fn run(settings: Settings) -> Result<(), String> {
                 continue;
             }
             needs_subscription = false;
-            crate::setup::runtime_status("connected");
             runtime_info!("Подписка EventSub на чат #{channel} оформлена.");
         }
+        crate::setup::runtime_status("connected");
         let mut keepalive_timeout = Duration::from_secs(keepalive_timeout_seconds.max(10));
         let mut last_event = Instant::now();
         let mut reconnecting = false;
