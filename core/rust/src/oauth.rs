@@ -10,10 +10,6 @@ use std::{
 use tokio::sync::{Mutex, OwnedMutexGuard};
 use tokio::time::sleep;
 
-const DEVICE_URL: &str = "https://id.twitch.tv/oauth2/device";
-const TOKEN_URL: &str = "https://id.twitch.tv/oauth2/token";
-const VALIDATE_URL: &str = "https://id.twitch.tv/oauth2/validate";
-
 const INVALID_TOKEN_MESSAGE: &str = "Twitch access token is invalid or expired.";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -50,6 +46,7 @@ impl From<reqwest::Error> for OAuthError {
 
 pub struct TwitchOAuth {
     http: Client,
+    base_url: String,
 }
 impl Default for TwitchOAuth {
     fn default() -> Self {
@@ -63,13 +60,20 @@ impl TwitchOAuth {
                 .timeout(Duration::from_secs(15))
                 .build()
                 .expect("reqwest client"),
+            base_url: "https://id.twitch.tv".into(),
         }
+    }
+
+    /// Override Twitch API origin for deterministic local integration tests.
+    pub fn with_api_base(mut self, base: impl Into<String>) -> Self {
+        self.base_url = base.into().trim_end_matches('/').to_string();
+        self
     }
 
     pub async fn validate(&self, client_id: &str, token: &str) -> Result<Value, OAuthError> {
         let response = self
             .http
-            .get(VALIDATE_URL)
+            .get(format!("{}{}", self.base_url, "/oauth2/validate"))
             .header("Authorization", format!("OAuth {token}"))
             .send()
             .await?;
@@ -105,7 +109,7 @@ impl TwitchOAuth {
         }
         let response = self
             .http
-            .post(DEVICE_URL)
+            .post(format!("{}{}", self.base_url, "/oauth2/device"))
             .form(&[
                 ("client_id", client_id),
                 (
@@ -151,7 +155,7 @@ impl TwitchOAuth {
             sleep(Duration::from_secs(interval)).await;
             let response = self
                 .http
-                .post(TOKEN_URL)
+                .post(format!("{}{}", self.base_url, "/oauth2/token"))
                 .form(&[
                     ("client_id", client_id),
                     ("device_code", device),
@@ -239,7 +243,7 @@ impl TwitchOAuth {
         }
         let response = self
             .http
-            .get("https://api.twitch.tv/helix/users")
+            .get(format!("{}{}", self.base_url, "/helix/users"))
             .query(&[("login", name)])
             .header("Client-Id", client_id)
             .bearer_auth(token)
