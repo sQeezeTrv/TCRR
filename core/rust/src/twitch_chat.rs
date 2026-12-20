@@ -188,9 +188,7 @@ async fn end_recording(state: &RecordingState) -> Option<String> {
         .and_then(|result| result.map_err(|error| error.to_string()));
     let filename = path.file_name().unwrap_or_default().to_string_lossy();
     Some(match hashes {
-        Ok((sha, md5)) => format!(
-            "Запись остановлена: {filename} | SHA256: {sha} | MD5: {md5}"
-        ),
+        Ok((sha, md5)) => format!("Запись остановлена: {filename} | SHA256: {sha} | MD5: {md5}"),
         Err(e) => format!("Запись остановлена: {filename} | ошибка хэша: {e}"),
     })
 }
