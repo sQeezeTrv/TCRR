@@ -128,6 +128,22 @@ class GuiStructureTests(unittest.TestCase):
         )
         self.assertEqual(dashboard.cards["viewers"].text(), "42")
         self.assertEqual(dashboard.cards["files"].text(), "3")
+        dashboard.update_data(
+            state="running", uptime="00:01:03", recording_count=1,
+            files_count=3, setup_ready=True, account="channel",
+            auth_text="Авторизован", viewer_text="42", recent=[],
+            runtime_status="connecting",
+        )
+        self.assertEqual(dashboard.status_value.text(), "● Подключение к Twitch…")
+        self.assertEqual(dashboard.status_value.property("state"), "waiting")
+        dashboard.update_data(
+            state="running", uptime="00:01:04", recording_count=1,
+            files_count=3, setup_ready=True, account="channel",
+            auth_text="Авторизован", viewer_text="42", recent=[],
+            runtime_status="connected",
+        )
+        self.assertEqual(dashboard.status_value.text(), "● Twitch подключён")
+        self.assertEqual(dashboard.status_value.property("state"), "running")
         self.assertTrue(dashboard.recent.text().startswith("Описание события"))
         self.assertLessEqual(len(dashboard.recent.text()), 84)
         self.assertNotIn("…", dashboard.recent.text())
