@@ -433,7 +433,9 @@ pub async fn run(settings: Settings) -> Result<(), String> {
                                         Some(access),
                                     ));
                                     *poll_follower_helix.lock().await = Some(Arc::clone(&client));
-                                    known_owner_token = Some(saved.token);
+                                    // saved_access_token may rotate an expired token and
+                                    // persist a new access token while returning it.
+                                    known_owner_token = Some(access);
                                     runtime_info!("Авторизация владельца обнаружена: сбор статистики фолловеров включён.");
                                     let initial_count = client
                                         .follower_count(&poll_owner_id)
@@ -754,9 +756,20 @@ pub async fn run(settings: Settings) -> Result<(), String> {
                     match poll_event {
                         PollEvent::Stream(result) => match result {
                             Ok(Some(info)) => {
+                                let stream_id = info["stream_id"].as_str().unwrap_or("");
+                                // A new stream can begin between polls without an
+                                // observed offline response. Do not carry chat totals
+                                // from the previous stream into the new session.
+                                if stats
+                                    .current()
+                                    .is_some_and(|current| current.stream_id != stream_id)
+                                {
+                                    message_count = 0;
+                                    chatters.clear();
+                                }
                                 let now = StreamStats::now();
                                 stats.update_stream(
-                                    info["stream_id"].as_str().unwrap_or(""),
+                                    stream_id,
                                     info["started_at"].as_str().unwrap_or(""),
                                     info["title"].as_str().unwrap_or(""),
                                     info["viewer_count"].as_u64().unwrap_or(0),
