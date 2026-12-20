@@ -716,16 +716,34 @@ pub async fn run(settings: Settings) -> Result<(), String> {
                             }
                             let nick = chat_name(&message.display_name, &message.login);
                             let stamp = chrono::Local::now().format("%Y-%m-%d %H:%M:%S").to_string();
-                            if let Some(recording) = state.lock().await.as_mut() {
-                                let _ = recording.meta.user(
-                                    &nick,
-                                    &message.login,
-                                    &message.color,
-                                    message.badges.iter().map(|badge| json!(badge)).collect(),
-                                );
-                                let line = recording::format_chat_line(&stamp, &nick, &message.text);
-                                let _ = recording.file.write_all(line.as_bytes())
-                                    .and_then(|_| recording.file.flush());
+                            let write_failed = {
+                                let mut active = state.lock().await;
+                                if let Some(recording) = active.as_mut() {
+                                    if let Err(error) = recording.meta.user(
+                                        &nick,
+                                        &message.login,
+                                        &message.color,
+                                        message.badges.iter().map(|badge| json!(badge)).collect(),
+                                    ) {
+                                        runtime_error!("Не удалось записать метаданные чата: {error}");
+                                    }
+                                    let line = recording::format_chat_line(&stamp, &nick, &message.text);
+                                    if let Err(error) = recording.file.write_all(line.as_bytes())
+                                        .and_then(|_| recording.file.flush())
+                                    {
+                                        runtime_error!("Ошибка записи чата; останавливаю запись: {error}");
+                                        true
+                                    } else {
+                                        false
+                                    }
+                                } else {
+                                    false
+                                }
+                            };
+                            if write_failed {
+                                if let Some(message) = end_recording(&state).await {
+                                    runtime_info!("{message}");
+                                }
                             }
                             let authorized = message.chatter_id == owner_id
                                 || message.badges.iter().any(|badge| {
