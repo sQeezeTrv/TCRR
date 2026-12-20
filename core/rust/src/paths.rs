@@ -147,7 +147,13 @@ pub fn ensure_storage_dirs() -> io::Result<()> {
             ),
         ] {
             if from.is_file() && !to.exists() {
-                let _ = fs::copy(from, to);
+                if let Err(error) = fs::copy(&from, &to) {
+                    eprintln!(
+                        "Не удалось перенести {} в {}: {error}",
+                        from.display(),
+                        to.display()
+                    );
+                }
             }
         }
         let old = legacy.join("chat_logs");
