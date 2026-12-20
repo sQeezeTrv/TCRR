@@ -635,7 +635,16 @@ pub async fn run(settings: Settings) -> Result<(), String> {
                     }
                     _ = tokio::time::sleep(Duration::from_secs(5)) => {}
                 }
-                if !process_control_commands(&settings, &channel, &token, &state, process_start, &mut auto_started).await {
+                if !process_control_commands(
+                    &settings,
+                    &channel,
+                    &token,
+                    &state,
+                    process_start,
+                    &mut auto_started,
+                )
+                .await
+                {
                     return Ok(());
                 }
                 continue;
@@ -660,7 +669,16 @@ pub async fn run(settings: Settings) -> Result<(), String> {
                     }
                     _ = tokio::time::sleep(Duration::from_secs(5)) => {}
                 }
-                if !process_control_commands(&settings, &channel, &token, &state, process_start, &mut auto_started).await {
+                if !process_control_commands(
+                    &settings,
+                    &channel,
+                    &token,
+                    &state,
+                    process_start,
+                    &mut auto_started,
+                )
+                .await
+                {
                     return Ok(());
                 }
                 continue;
