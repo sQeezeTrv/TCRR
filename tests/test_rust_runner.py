@@ -77,6 +77,36 @@ class RustBotRunnerTests(unittest.TestCase):
                 runner.join(timeout=2.0)
             self.assertEqual(runner.last_exit_code, 0)
 
+    def test_tracks_runtime_status_from_structured_events(self):
+        with tempfile.TemporaryDirectory() as directory:
+            binary = Path(directory) / "fake-tcrr"
+            events = [
+                json.dumps({"type": "runtime_status", "status": "connecting"}),
+                json.dumps({"type": "runtime_status", "status": "connected"}),
+                json.dumps({"type": "runtime_status", "status": "reconnecting"}),
+            ]
+            binary.write_text(
+                "#!/usr/bin/env python3\\n"
+                "import time\\n"
+                + "".join(
+                    f"print('TCRR_EVENT:{event}', flush=True)\\ntime.sleep(0.25)\\n"
+                    for event in events
+                ),
+                encoding="utf-8",
+            )
+            binary.chmod(0o755)
+            runner = RustBotRunner()
+            with patch("core.rust_runner.find_rust_binary", return_value=binary):
+                self.assertTrue(runner.start(None))
+                deadline = time.monotonic() + 2.0
+                for expected in ("connecting", "connected", "reconnecting"):
+                    while runner.runtime_status != expected and time.monotonic() < deadline:
+                        time.sleep(0.01)
+                    self.assertEqual(runner.runtime_status, expected)
+                runner.join(timeout=2.0)
+            self.assertEqual(runner.runtime_status, "stopped")
+            self.assertEqual(runner.last_exit_code, 0)
+
     def test_tracks_recording_stop_when_hashing_fails(self):
         while True:
             try:
