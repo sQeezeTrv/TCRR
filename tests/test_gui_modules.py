@@ -75,6 +75,13 @@ class _SettingsOwner:
 
 
 class GuiStructureTests(unittest.TestCase):
+    def test_moments_feature_is_removed(self):
+        gui_dir = Path(__file__).resolve().parents[1] / "gui"
+        self.assertFalse((gui_dir / "moments.py").exists())
+        source = (gui_dir / "main_window.py").read_text(encoding="utf-8").lower()
+        self.assertNotIn("moments", source)
+        self.assertNotIn("момент", source)
+
     @classmethod
     def setUpClass(cls):
         os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
