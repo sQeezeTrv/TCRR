@@ -779,7 +779,9 @@ pub async fn run(settings: Settings) -> Result<(), String> {
                                             runtime_info!("{message}");
                                             Some(message)
                                         }
-                                        Err(error) => Some(format!("Не удалось начать запись: {error}")),
+                                        Err(error) => {
+                                            Some(format!("Не удалось начать запись: {error}"))
+                                        }
                                     }
                                 }
                             } else {
