@@ -16,7 +16,7 @@ imports it; this crate does not yet replace the GUI's process and logging IPC.
 | `database.py` | `src/database.rs` | Existing SQLite token table, load/upsert, and Unix permissions. TwitchIO EventSub objects are not part of the Rust runtime. |
 | `helix.py` | `src/helix.rs` | App and user token requests, 401 retry, ID/login resolution, stream/profile/follower queries, badges, and EventSub subscription/chat-send API calls. The OAuth callback and Python settings-object integration differ. |
 | `public_auth.py` | `src/oauth.rs` | Device Code, validation, refresh rotation, saved-token access, and account resolution. Browser callback flow is not ported. |
-| `runner.py` startup | `src/bootstrap.rs` | Custom ID resolution and shared-app bot login/token persistence, plus owner lookup. Device Code currently reports the URL/code in the process log instead of opening a browser. |
+| `runner.py` startup | `src/bootstrap.rs` | Custom ID resolution and shared-app bot login/token persistence, plus owner lookup. Device Code reports the URL/code in the process log and attempts to open the verification page with the platform browser launcher on Linux. |
 | `rec.py` | `src/recording.rs`, `src/twitch_chat.rs` | Recording files, cleanup, hashes, metadata, EventSub chat messages, commands, and auto-record transitions. EventSub reconnect and at-least-once message deduplication are implemented; live Twitch verification remains outstanding. |
 | `bot.py` | `src/twitch_chat.rs`, `src/eventsub.rs` | EventSub WebSocket connection, chat subscription, message handling, reconnect, recording controls, periodic stream/follower checks, file logging, and graceful shutdown. Tokens use the existing SQLite schema; GUI-specific TwitchIO token callbacks are not ported. Live Twitch verification remains outstanding. |
 | `runner.py` | `src/runner.rs` | Child process start/stop and state. Stop sends the separate `shutdown` command and waits for recording finalization. It does not provide the Python multiprocessing queue contract to the current GUI. |
@@ -45,17 +45,17 @@ files, archive parsing/control, auth status, graceful runner shutdown, rotating
 logs, and stream statistics. They do not exercise Twitch network calls or the
 PySide6 integration.
 
-The Rust runtime emits structured `TCRR_EVENT:` JSON lifecycle records for
-recording start/stop. The Python adapter consumes these records for the GUI's
-recording counter; human-readable logs remain separate and are still parsed as
-a backward-compatible fallback.
+The Rust runtime emits structured `TCRR_EVENT:` JSON records for recording
+start/stop and Twitch connection states (`starting`, `connecting`, `connected`,
+`reconnecting`). `RustBotRunner` consumes these events, exposes recording count
+and `runtime_status`, and keeps human-readable logs separate with a legacy text
+parser as a fallback. The PySide6 controller and dashboard now display the
+connection state; the status returns to `stopped` when the child exits.
 
-The same event channel now reports Twitch connection states (`connecting`,
-`connected`, and `reconnecting`). `RustBotRunner.runtime_status` exposes this
-state to the GUI adapter; it returns to `stopped` when the child process exits.
-The current GUI has not yet been switched to display this property.
-
-The Python modules are retained as the active GUI-facing implementation until a
-stable Rust-to-GUI process protocol is connected and validated. Treat the Rust
-runtime as a parallel implementation during this transition, not a drop-in GUI
-replacement yet.
+This is the first working Rust-process-to-GUI event bridge, not full parity with
+the former Python runner. The GUI still uses Python for settings, configuration
+editing, local control-file creation, log presentation, and application-level
+supervision. The Rust process handles Twitch runtime, recording, token storage,
+and its own control polling. Keep the Python implementation as the default and
+use `TCRR_USE_RUST=1` for experimental Rust runs until live Twitch behavior,
+shutdown/restart edge cases, and cross-platform packaging have been verified.
