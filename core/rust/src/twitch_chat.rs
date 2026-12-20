@@ -179,7 +179,11 @@ async fn end_recording(state: &RecordingState) -> Option<String> {
     let active = state.lock().await.take()?;
     crate::setup::sync_recording_count(0);
     let ActiveRecording { file, path, meta } = active;
-    let filename = path.file_name().unwrap_or_default().to_string_lossy().to_string();
+    let filename = path
+        .file_name()
+        .unwrap_or_default()
+        .to_string_lossy()
+        .to_string();
     crate::setup::recording_stopped(&filename);
     drop(meta);
     drop(file);
