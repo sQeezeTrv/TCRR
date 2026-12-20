@@ -14,8 +14,28 @@ const DEVICE_URL: &str = "https://id.twitch.tv/oauth2/device";
 const TOKEN_URL: &str = "https://id.twitch.tv/oauth2/token";
 const VALIDATE_URL: &str = "https://id.twitch.tv/oauth2/validate";
 
+const INVALID_TOKEN_MESSAGE: &str = "Twitch access token is invalid or expired.";
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum OAuthErrorKind {
+    InvalidToken,
+    Other,
+}
+
 #[derive(Debug)]
 pub struct OAuthError(pub String);
+
+impl OAuthError {
+    /// Classify the failure without relying on a loose substring match.
+    pub fn kind(&self) -> OAuthErrorKind {
+        if self.0 == INVALID_TOKEN_MESSAGE {
+            OAuthErrorKind::InvalidToken
+        } else {
+            OAuthErrorKind::Other
+        }
+    }
+}
+
 impl std::fmt::Display for OAuthError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.write_str(&self.0)
@@ -54,9 +74,7 @@ impl TwitchOAuth {
             .send()
             .await?;
         if response.status() == StatusCode::UNAUTHORIZED {
-            return Err(OAuthError(
-                "Twitch access token is invalid or expired.".into(),
-            ));
+            return Err(OAuthError(INVALID_TOKEN_MESSAGE.into()));
         }
         if response.status() != StatusCode::OK {
             return Err(OAuthError(format!(
@@ -293,7 +311,7 @@ impl TwitchOAuth {
                 }
                 return Ok(saved.token);
             }
-            Err(e) if e.0.contains("invalid or expired") => {
+            Err(e) if e.kind() == OAuthErrorKind::InvalidToken => {
                 let (new_access, new_refresh) = self.refresh(client_id, &saved.refresh).await?;
                 // Persist a rotated refresh token before validation; Twitch may have invalidated the old one already.
                 crate::database::save_token(
@@ -336,3 +354,25 @@ fn open_verification_page(url: &str) {
 
 #[cfg(not(target_os = "linux"))]
 fn open_verification_page(_url: &str) {}
+
+
+#[cfg(test)]
+mod tests {
+    use super::{OAuthError, OAuthErrorKind, INVALID_TOKEN_MESSAGE};
+
+    #[test]
+    fn only_explicit_invalid_token_error_is_refreshable() {
+        assert_eq!(
+            OAuthError(INVALID_TOKEN_MESSAGE.into()).kind(),
+            OAuthErrorKind::InvalidToken
+        );
+        assert_eq!(
+            OAuthError("Twitch token validation failed (HTTP 503).".into()).kind(),
+            OAuthErrorKind::Other
+        );
+        assert_eq!(
+            OAuthError("network error: invalid or expired connection".into()).kind(),
+            OAuthErrorKind::Other
+        );
+    }
+}
