@@ -120,6 +120,14 @@ impl HelixClient {
                 .send()
                 .await?;
             if response.status() == StatusCode::UNAUTHORIZED && attempt == 0 {
+                // A supplied user token cannot be refreshed by the app-token
+                // endpoint. Retrying it unchanged only repeats the same 401;
+                // its owner must refresh it through the OAuth/database layer.
+                if self.access_token.read().await.is_some() {
+                    return Err(HelixError(format!(
+                        "{path}: HTTP 401 — пользовательский токен отклонён; требуется OAuth refresh"
+                    )));
+                }
                 continue;
             }
             if !response.status().is_success() {
