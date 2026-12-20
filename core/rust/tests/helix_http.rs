@@ -101,7 +101,9 @@ async fn helix_eventsub_subscription_sends_expected_payload() {
     let request = server.await.unwrap();
 
     assert!(request.starts_with("POST /eventsub/subscriptions "));
-    assert!(request.to_ascii_lowercase().contains("authorization: bearer user-token"));
+    assert!(request
+        .to_ascii_lowercase()
+        .contains("authorization: bearer user-token"));
     assert!(request.contains(r#""broadcaster_user_id":"broadcaster-1""#));
     assert!(request.contains(r#""user_id":"bot-2""#));
     assert!(request.contains(r#""session_id":"session-3""#));
