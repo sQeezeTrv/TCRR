@@ -387,27 +387,15 @@ pub async fn run(settings: Settings) -> Result<(), String> {
     let mut stats = StreamStats::load();
     let mut message_count = 0u64;
     let mut chatters = HashSet::new();
-    let owner_token = TwitchOAuth::new()
-        .saved_access_token(&settings.client_id, &owner_id)
-        .await
-        .ok();
-    if owner_token.is_none() {
-        runtime_error!(
-            "Статистика фолловеров недоступна: нет действующего токена владельца канала."
-        );
-    }
     let stream_helix = Arc::new(HelixClient::new(
         settings.client_id.clone(),
         settings.client_secret.clone(),
         Some(token.clone()),
     ));
-    let follower_helix = owner_token.map(|owner_token| {
-        Arc::new(HelixClient::new(
-            settings.client_id.clone(),
-            settings.client_secret.clone(),
-            Some(owner_token),
-        ))
-    });
+    // The owner client is shared with the poller so OAuth completed while the
+    // runtime is active can enable follower statistics without restarting it.
+    let follower_helix: Arc<Mutex<Option<Arc<HelixClient>>>> =
+        Arc::new(Mutex::new(None));
     let (poll_tx, mut poll_rx) = mpsc::unbounded_channel();
     // Prevent repeated GUI clicks/poll cycles from opening many Device Code
     // browser windows for the same account role.
@@ -415,16 +403,56 @@ pub async fn run(settings: Settings) -> Result<(), String> {
     let poll_owner_id = owner_id.clone();
     let poll_bot_id = settings.bot_id.clone();
     let poll_client_id = settings.client_id.clone();
+    let poll_client_secret = settings.client_secret.clone();
     let stream_interval = Duration::from_secs(settings.stream_poll_sec);
     let poll_stream_helix = Arc::clone(&stream_helix);
-    let poll_follower_helix = follower_helix.clone();
+    let poll_follower_helix = Arc::clone(&follower_helix);
     tokio::spawn(async move {
         let mut stream_tick = interval(stream_interval);
         let mut follower_tick = interval(Duration::from_secs(300));
+        let mut owner_token_tick = interval(Duration::from_secs(5));
         let stream_oauth = TwitchOAuth::new();
         let follower_oauth = TwitchOAuth::new();
+        let mut known_owner_token: Option<String> = None;
         loop {
             tokio::select! {
+                _ = owner_token_tick.tick() => {
+                    let stored = crate::database::open_database(crate::paths::database_file())
+                        .and_then(|db| crate::database::token_for_user(&db, &poll_owner_id));
+                    match stored {
+                        Ok(Some(saved)) if known_owner_token.as_deref() != Some(saved.token.as_str()) => {
+                            match follower_oauth
+                                .saved_access_token(&poll_client_id, &poll_owner_id)
+                                .await
+                            {
+                                Ok(access) => {
+                                    let client = Arc::new(HelixClient::new(
+                                        poll_client_id.clone(),
+                                        poll_client_secret.clone(),
+                                        Some(access),
+                                    ));
+                                    *poll_follower_helix.lock().await = Some(client);
+                                    known_owner_token = Some(saved.token);
+                                    runtime_info!("Авторизация владельца обнаружена: сбор статистики фолловеров включён.");
+                                }
+                                Err(error) => {
+                                    runtime_error!("Не удалось активировать статистику фолловеров: {error}");
+                                }
+                            }
+                        }
+                        Ok(None) => {
+                            let was_enabled = poll_follower_helix.lock().await.take().is_some();
+                            known_owner_token = None;
+                            if was_enabled {
+                                runtime_info!("Токен владельца отсутствует: сбор статистики фолловеров приостановлен.");
+                            }
+                        }
+                        Ok(Some(_)) => {}
+                        Err(error) => {
+                            runtime_error!("Не удалось проверить токен владельца: {error}");
+                        }
+                    }
+                }
                 _ = stream_tick.tick() => {
                     let mut result = poll_stream_helix
                         .stream_info(&poll_owner_id)
@@ -447,7 +475,8 @@ pub async fn run(settings: Settings) -> Result<(), String> {
                     }
                 }
                 _ = follower_tick.tick() => {
-                    if let Some(client) = poll_follower_helix.as_ref() {
+                    let client = poll_follower_helix.lock().await.clone();
+                    if let Some(client) = client {
                         let mut result = client
                             .follower_count(&poll_owner_id)
                             .await
