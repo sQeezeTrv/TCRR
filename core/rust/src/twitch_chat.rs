@@ -885,19 +885,7 @@ pub async fn run(settings: Settings) -> Result<(), String> {
 mod tests {
     use super::{chat_name, claim_auth_request};
     use crate::auth::validate_identity as validate_authorization_identity;
-    use crate::config::Settings;
     use serde_json::json;
-    use std::collections::BTreeMap;
-
-    fn settings(bot_id: &str, bot_login: &str, owner_id: &str, owner_login: &str) -> Settings {
-        let mut values = BTreeMap::new();
-        values.insert("TWITCH_APP_MODE".into(), "shared".into());
-        values.insert("TWITCH_BOT_ID".into(), bot_id.into());
-        values.insert("TWITCH_BOT_LOGIN".into(), bot_login.into());
-        values.insert("TWITCH_OWNER_ID".into(), owner_id.into());
-        values.insert("TWITCH_OWNER_LOGIN".into(), owner_login.into());
-        Settings::from_values(&values)
-    }
 
     #[test]
     fn auth_request_deduplication_allows_only_one_active_flow_per_role() {
@@ -921,7 +909,6 @@ mod tests {
 
     #[test]
     fn bot_authorization_checks_configured_login_case_insensitively() {
-        let settings = settings("", "@MyBot", "", "");
         let identity = json!({"user_id": "123", "login": "mybot"});
         assert_eq!(
             validate_authorization_identity("bot", "", "@MyBot", &identity).unwrap(),
@@ -931,7 +918,6 @@ mod tests {
 
     #[test]
     fn bot_authorization_rejects_wrong_login_before_token_is_saved() {
-        let settings = settings("", "expectedbot", "", "");
         let identity = json!({"user_id": "123", "login": "otherbot"});
         let error = validate_authorization_identity("bot", "", "expectedbot", &identity).unwrap_err();
         assert!(error.contains("expectedbot"));
@@ -940,7 +926,6 @@ mod tests {
 
     #[test]
     fn owner_authorization_checks_configured_id_and_login() {
-        let settings = settings("", "", "456", "OwnerName");
         let identity = json!({"user_id": "456", "login": "ownername"});
         assert_eq!(
             validate_authorization_identity("owner", "456", "OwnerName", &identity).unwrap(),
@@ -950,7 +935,6 @@ mod tests {
 
     #[test]
     fn authorization_rejects_missing_account_id_and_unknown_role() {
-        let settings = settings("", "", "", "");
         assert!(
             validate_authorization_identity("bot", "", "", &json!({"login":"bot"})).is_err()
         );
