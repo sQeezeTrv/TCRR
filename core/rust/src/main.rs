@@ -240,12 +240,8 @@ async fn run() -> Result<(), String> {
                 .device_code_login(&settings.client_id, scopes)
                 .await
                 .map_err(|e| e.to_string())?;
-            let (uid, login) = tcrr_core::auth::validate_identity(
-                &role,
-                configured_id,
-                &fallback_login,
-                &result,
-            )?;
+            let (uid, login) =
+                tcrr_core::auth::validate_identity(&role, configured_id, &fallback_login, &result)?;
             let access = result["access_token"]
                 .as_str()
                 .filter(|value| !value.is_empty())
