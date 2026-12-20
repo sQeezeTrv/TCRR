@@ -29,6 +29,7 @@ pub struct HelixClient {
     client_secret: String,
     access_token: RwLock<Option<String>>,
     http: Client,
+    api_base: String,
     cached_token: Mutex<Option<(String, Instant)>>,
 }
 
@@ -46,8 +47,15 @@ impl HelixClient {
                 .timeout(Duration::from_secs(10))
                 .build()
                 .expect("reqwest client"),
+            api_base: API.to_string(),
             cached_token: Mutex::new(None),
         }
+    }
+
+    /// Override the Helix API origin. Intended for deterministic integration tests.
+    pub fn with_api_base(mut self, base: impl Into<String>) -> Self {
+        self.api_base = base.into().trim_end_matches('/').to_string();
+        self
     }
 
     /// Replace the user token after the OAuth layer rotates it in SQLite.
@@ -113,7 +121,7 @@ impl HelixClient {
             let token = self.token(attempt == 1).await?;
             let response = self
                 .http
-                .get(format!("{API}{path}"))
+                .get(format!("{}{path}", self.api_base))
                 .header("Client-Id", &self.client_id)
                 .bearer_auth(token)
                 .query(params)
@@ -291,7 +299,7 @@ impl HelixClient {
         let token = self.token(false).await?;
         let response = self
             .http
-            .post(format!("{API}/eventsub/subscriptions"))
+            .post(format!("{}/eventsub/subscriptions", self.api_base))
             .header("Client-Id", &self.client_id)
             .bearer_auth(token)
             .json(&json!({
@@ -329,7 +337,7 @@ impl HelixClient {
         let token = self.token(false).await?;
         let response = self
             .http
-            .post(format!("{API}/chat/messages"))
+            .post(format!("{}/chat/messages", self.api_base))
             .header("Client-Id", &self.client_id)
             .bearer_auth(token)
             .json(&json!({
