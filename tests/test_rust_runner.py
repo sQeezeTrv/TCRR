@@ -86,10 +86,10 @@ class RustBotRunnerTests(unittest.TestCase):
                 json.dumps({"type": "runtime_status", "status": "reconnecting"}),
             ]
             binary.write_text(
-                "#!/usr/bin/env python3\\n"
-                "import time\\n"
+                "#!/usr/bin/env python3\n"
+                "import time\n"
                 + "".join(
-                    f"print('TCRR_EVENT:{event}', flush=True)\\ntime.sleep(0.25)\\n"
+                    f"print('TCRR_EVENT:{event}', flush=True)\ntime.sleep(0.25)\n"
                     for event in events
                 ),
                 encoding="utf-8",
