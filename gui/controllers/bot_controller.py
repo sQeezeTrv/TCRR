@@ -141,6 +141,9 @@ class BotControlMixin:
             self.act_stop.setEnabled(state == "running" or pending >= 0)
             self.stop_btn.setText("■  Отменить перезапуск" if pending >= 0 else "■  Остановить")
 
+        if pending < 0:
+            self._update_runtime_status(state)
+
         if state == "running" and self._started_at is not None:
             up = int(time.monotonic() - self._started_at)
             h, rem = divmod(up, 3600)
@@ -148,6 +151,24 @@ class BotControlMixin:
         else:
             self.uptime_label.setText("")
         self._update_tray_tooltip()
+
+    def _update_runtime_status(self, state: str) -> None:
+        """Show Twitch connectivity when the active runner exposes it."""
+        if state != "running":
+            return
+        status = getattr(self.runner, "runtime_status", None)
+        labels = {
+            "starting": "● Запуск Rust-ядра…",
+            "connecting": "● Подключение к Twitch…",
+            "connected": "● Twitch подключён",
+            "reconnecting": "● Переподключение к Twitch…",
+        }
+        label = labels.get(status, STATE_TEXT[state])
+        self.state_pill.setText(label)
+        self.state_pill.setProperty(
+            "state", "running" if status in (None, "connected") else "waiting"
+        )
+        repolish(self.state_pill)
 
     def _apply_state(self, prev: str | None, state: str) -> None:
         idle = state == "stopped"
