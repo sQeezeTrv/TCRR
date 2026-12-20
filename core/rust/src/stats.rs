@@ -91,10 +91,9 @@ impl StreamStats {
             Ok(stats) => stats,
             Err(error) => {
                 eprintln!("Не удалось загрузить stream_stats.json; исходная история сохранена, запись статистики отключена: {error}");
-                Self {
-                    persistence_enabled: false,
-                    ..Self::default()
-                }
+                let mut stats = Self::default();
+                stats.persistence_enabled = false;
+                stats
             }
         }
     }
