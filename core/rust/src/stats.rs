@@ -125,8 +125,10 @@ impl StreamStats {
                     Ok(mut file) => {
                         let backup_result = file.write_all(&bytes).and_then(|_| file.sync_all());
                         if let Err(error) = backup_result {
-                            // Do not leave a partial file that a later launch
-                            // could mistake for a completed backup.
+                            // Close the handle first (required on Windows), then
+                            // remove any partial file so a later launch cannot
+                            // mistake it for a completed backup.
+                            drop(file);
                             let _ = fs::remove_file(&backup);
                             return Err(format!(
                                 "не удалось надёжно сохранить резервную копию: {error}"
