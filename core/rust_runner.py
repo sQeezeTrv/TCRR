@@ -5,6 +5,7 @@ unchanged until Rust packaging and live Twitch tests pass.
 """
 from __future__ import annotations
 
+import json
 import logging
 import os
 import re
@@ -116,6 +117,25 @@ class RustBotRunner:
         self._reader.start()
         return True
 
+    def _handle_runtime_event(self, message: str) -> bool:
+        """Consume structured Rust lifecycle events without exposing them to GUI logs."""
+        prefix = "TCRR_EVENT:"
+        if not message.startswith(prefix):
+            return False
+        try:
+            event = json.loads(message[len(prefix):])
+            filename = str(event["filename"])
+            event_type = event["type"]
+        except (json.JSONDecodeError, KeyError, TypeError, ValueError):
+            return False
+        if event_type == "recording_started":
+            self._active_recordings.add(filename)
+        elif event_type == "recording_stopped":
+            self._active_recordings.discard(filename)
+        else:
+            return False
+        return True
+
     def _read_output(self, proc: subprocess.Popen) -> None:
         stream = proc.stdout
         if stream is None:
@@ -124,6 +144,8 @@ class RustBotRunner:
             for raw in stream:
                 message = raw.rstrip("\r\n")
                 if not message:
+                    continue
+                if self._handle_runtime_event(message):
                     continue
                 lowered = message.lower()
                 level = logging.INFO
