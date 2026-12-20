@@ -208,35 +208,56 @@ async fn run() -> Result<(), String> {
         }
         Some("authorize") => {
             let role = args.next().ok_or("Укажите bot или owner")?;
-            let (id_key, login_key, scopes) = match role.as_str() {
+            let (id_key, login_key, expected_id, configured_login, scopes) = match role.as_str() {
                 "bot" => (
                     "TWITCH_BOT_ID",
                     "TWITCH_BOT_LOGIN",
-                    "user:read:chat user:write:chat user:bot",
+                    "TWITCH_BOT_ID",
+                    "TWITCH_BOT_LOGIN",
+                    tcrr_core::auth::BOT_SCOPES,
                 ),
                 "owner" => (
                     "TWITCH_OWNER_ID",
                     "TWITCH_OWNER_LOGIN",
-                    "channel:bot moderator:read:followers",
+                    "TWITCH_OWNER_ID",
+                    "TWITCH_OWNER_LOGIN",
+                    tcrr_core::auth::OWNER_SCOPES,
                 ),
                 _ => return Err("Роль должна быть bot или owner".into()),
             };
             let settings =
                 Settings::from_values(&load_env_values(true).map_err(|e| e.to_string())?);
+            let (configured_id, configured_login) = if role == "bot" {
+                (settings.bot_id.as_str(), settings.bot_login.as_str())
+            } else {
+                (settings.owner_id.as_str(), settings.owner_login.as_str())
+            };
+            let fallback_login = if configured_login.trim().is_empty()
+                && !configured_id.trim().is_empty()
+                && !configured_id.trim().chars().all(|c| c.is_ascii_digit())
+            {
+                configured_id.trim().trim_start_matches('@').to_lowercase()
+            } else {
+                configured_login.to_string()
+            };
             let result = tcrr_core::oauth::TwitchOAuth::new()
                 .device_code_login(&settings.client_id, scopes)
                 .await
                 .map_err(|e| e.to_string())?;
-            let uid = result["user_id"]
-                .as_str()
-                .ok_or("В ответе Twitch отсутствует user_id")?
-                .to_string();
+            let (uid, login) = tcrr_core::auth::validate_identity(
+                &role,
+                configured_id,
+                &fallback_login,
+                &result,
+            )?;
             let access = result["access_token"]
                 .as_str()
+                .filter(|value| !value.is_empty())
                 .ok_or("В ответе Twitch отсутствует access_token")?
                 .to_string();
             let refresh = result["refresh_token"]
                 .as_str()
+                .filter(|value| !value.is_empty())
                 .ok_or("В ответе Twitch отсутствует refresh_token")?
                 .to_string();
             let db = tcrr_core::database::open_database(tcrr_core::paths::database_file())
@@ -252,10 +273,9 @@ async fn run() -> Result<(), String> {
             .map_err(|e| e.to_string())?;
             let mut values = load_env_values(false).map_err(|e| e.to_string())?;
             values.insert(id_key.into(), uid);
-            if let Some(login) = result["login"].as_str() {
-                values.insert(login_key.into(), login.to_lowercase());
-            }
+            values.insert(login_key.into(), login);
             tcrr_core::config::save_env_values(&values).map_err(|e| e.to_string())?;
+            let _ = (expected_id, configured_login);
             println!("Аккаунт авторизован и сохранён в локальной базе.");
             Ok(())
         }
