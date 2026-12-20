@@ -38,7 +38,7 @@ async fn validate_accepts_matching_application_and_account() {
 }
 
 #[tokio::test]
-async fn validate_sends_oauth_authorization_and_rejects_unauthorized_token() {
+async fn validate_rejects_unauthorized_token() {
     let base = one_shot_server(mock_response("401 Unauthorized", r#"{"message":"invalid"}"#));
     let error = TwitchOAuth::new()
         .with_api_base(base)
@@ -62,7 +62,10 @@ async fn validate_rejects_token_for_another_application() {
 
 #[tokio::test]
 async fn validate_preserves_server_failure_as_non_refreshable_error() {
-    let base = one_shot_server(mock_response("503 Service Unavailable", r#"{"message":"offline"}"#));
+    let base = one_shot_server(mock_response(
+        "503 Service Unavailable",
+        r#"{"message":"offline"}"#,
+    ));
     let error = TwitchOAuth::new()
         .with_api_base(base)
         .validate("client-1", "access-token")
