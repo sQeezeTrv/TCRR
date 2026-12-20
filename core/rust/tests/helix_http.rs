@@ -1,9 +1,9 @@
+use tcrr_core::helix::HelixClient;
 use tokio::{
     io::{AsyncReadExt, AsyncWriteExt},
     net::TcpListener,
     task::JoinHandle,
 };
-use tcrr_core::helix::HelixClient;
 
 async fn mock_once(status: &str, body: &str) -> (String, JoinHandle<String>) {
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
@@ -49,8 +49,7 @@ async fn mock_once(status: &str, body: &str) -> (String, JoinHandle<String>) {
 }
 
 fn client(base: &str) -> HelixClient {
-    HelixClient::new("test-client", "test-secret", Some("user-token".into()))
-        .with_api_base(base)
+    HelixClient::new("test-client", "test-secret", Some("user-token".into())).with_api_base(base)
 }
 
 #[tokio::test]
@@ -62,7 +61,9 @@ async fn helix_stream_info_uses_mock_server_and_parses_real_response() {
     let request = server.await.unwrap();
 
     assert!(request.starts_with("GET /streams?user_login=example_channel "));
-    assert!(request.to_ascii_lowercase().contains("authorization: bearer user-token"));
+    assert!(request
+        .to_ascii_lowercase()
+        .contains("authorization: bearer user-token"));
     assert_eq!(result.unwrap()["stream_id"], "stream-7");
 }
 
@@ -120,4 +121,3 @@ async fn helix_chat_send_sends_message_and_reports_server_failure() {
     assert!(request.contains(r#""message":"hello from test""#));
     assert!(error.to_string().contains("HTTP 403"));
 }
-
