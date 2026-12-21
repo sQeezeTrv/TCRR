@@ -82,9 +82,7 @@ pub fn read_messages(
 }
 
 /// Aggregate participants across the archive files in a directory.
-pub fn scan_participants(
-    directory: impl AsRef<Path>,
-) -> io::Result<Vec<ModuleParticipant>> {
+pub fn scan_participants(directory: impl AsRef<Path>) -> io::Result<Vec<ModuleParticipant>> {
     let participants = crate::archive::scan_participants(directory)?;
     let mut result = participants
         .into_values()
@@ -196,9 +194,7 @@ mod tests {
 
     #[test]
     fn adapter_reader_supports_caller_owned_input() {
-        let input = Cursor::new(
-            b"[2026-12-21 12:34:56] viewer: hello\nnot a message\n".to_vec(),
-        );
+        let input = Cursor::new(b"[2026-12-21 12:34:56] viewer: hello\nnot a message\n".to_vec());
         let mut messages = Vec::new();
         visit_reader(input, |message| {
             messages.push(message);
