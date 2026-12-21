@@ -5,7 +5,7 @@
 //! recording module APIs. The implementation modules remain private details
 //! of this adapter's public contract.
 use std::{
-    collections::BTreeSet,
+    collections::{BTreeSet, HashSet},
     fs::File,
     io::{self, BufRead, Write},
     path::{Path, PathBuf},
@@ -229,4 +229,13 @@ pub fn save_stream_stats(
     path: impl AsRef<Path>,
 ) -> Result<(), String> {
     stats.save_to_path(path.as_ref())
+}
+
+/// Remove expired recording files while preserving currently active paths.
+pub fn cleanup_old_recordings(
+    directory: impl AsRef<Path>,
+    max_age_days: u64,
+    active: &HashSet<PathBuf>,
+) -> io::Result<usize> {
+    crate::recording::cleanup_old_logs(directory, max_age_days, active)
 }

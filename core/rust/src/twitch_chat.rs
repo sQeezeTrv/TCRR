@@ -5,7 +5,7 @@ use crate::{
     eventsub::{parse_server_message, ServerMessage},
     helix::HelixClient,
     oauth::TwitchOAuth,
-    recording,
+    module_adapter,
     stats::StreamStats,
 };
 use futures_util::{SinkExt, Stream, StreamExt};
@@ -73,7 +73,7 @@ async fn shutdown_signal() -> Result<(), String> {
 struct ActiveRecording {
     file: std::fs::File,
     path: std::path::PathBuf,
-    meta: recording::ChatMetaWriter,
+    meta: module_adapter::ModuleMetadataWriter,
 }
 type RecordingState = Arc<Mutex<Option<ActiveRecording>>>;
 
@@ -131,12 +131,12 @@ async fn begin_recording(
         .as_ref()
         .map(|r| [r.path.clone()].into_iter().collect())
         .unwrap_or_default();
-    recording::cleanup_old_logs(&settings.recordings_dir, settings.max_log_age_days, &active)
+    module_adapter::cleanup_old_recordings(&settings.recordings_dir, settings.max_log_age_days, &active)
         .map_err(|e| e.to_string())?;
-    let (file, path) =
-        recording::create_recording(&settings.recordings_dir, channel, &settings.owner_id)
-            .map_err(|e| e.to_string())?;
-    let meta = match recording::ChatMetaWriter::open(recording::meta_path_for(&path)) {
+    let recording = module_adapter::create_recording(&settings.recordings_dir, channel, &settings.owner_id)
+        .map_err(|e| e.to_string())?;
+    let module_adapter::ModuleRecording { file, path } = recording;
+    let meta = match module_adapter::ModuleMetadataWriter::open(module_adapter::metadata_path(&path)) {
         Ok(m) => m,
         Err(e) => {
             drop(file);
@@ -206,12 +206,12 @@ async fn end_recording(state: &RecordingState) -> Option<String> {
     drop(file);
     // Hashing a long recording must not block chat/control event processing.
     let hash_path = path.clone();
-    let hashes = tokio::task::spawn_blocking(move || recording::file_hashes(hash_path))
+    let hashes = tokio::task::spawn_blocking(move || module_adapter::file_hashes(hash_path))
         .await
         .map_err(|error| error.to_string())
         .and_then(|result| result.map_err(|error| error.to_string()));
     Some(match hashes {
-        Ok((sha, md5)) => format!("Запись остановлена: {filename} | SHA256: {sha} | MD5: {md5}"),
+        Ok(hashes) => format!("Запись остановлена: {filename} | SHA256: {} | MD5: {}", hashes.sha256, hashes.md5),
         Err(e) => format!("Запись остановлена: {filename} | ошибка хэша: {e}"),
     })
 }
@@ -941,7 +941,7 @@ pub async fn run(settings: Settings) -> Result<(), String> {
                             let write_failed = {
                                 let mut active = state.lock().await;
                                 if let Some(recording) = active.as_mut() {
-                                    if let Err(error) = recording.meta.user(
+                                    if let Err(error) = recording.meta.write_user(
                                         &nick,
                                         &message.login,
                                         &message.color,
@@ -949,7 +949,7 @@ pub async fn run(settings: Settings) -> Result<(), String> {
                                     ) {
                                         runtime_error!("Не удалось записать метаданные чата: {error}");
                                     }
-                                    let line = recording::format_chat_line(&stamp, &nick, &message.text);
+                                    let line = module_adapter::format_chat_line(&stamp, &nick, &message.text);
                                     if let Err(error) = recording.file.write_all(line.as_bytes())
                                         .and_then(|_| recording.file.flush())
                                     {
