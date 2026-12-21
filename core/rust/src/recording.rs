@@ -204,6 +204,6 @@ mod reusable_sink_tests {
         let mut writer = ChatMetaWriter::from_writer(sink);
         writer.write(&json!({"t":"custom","value":42})).unwrap();
         let text = String::from_utf8(output.lock().unwrap().clone()).unwrap();
-        assert_eq!(text, "{\\"t\\":\\"custom\\",\\"value\\":42}\\n");
+        assert_eq!(text, "{\"t\":\"custom\",\"value\":42}\n");
     }
 }
