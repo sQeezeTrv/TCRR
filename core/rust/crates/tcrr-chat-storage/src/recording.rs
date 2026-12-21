@@ -54,7 +54,10 @@ impl ChatMetaWriter {
     /// Build a metadata writer over any owned output sink (file, buffer, pipe, etc.).
     /// The caller controls where the metadata is stored or transmitted.
     pub fn from_writer(writer: impl Write + Send + 'static) -> Self {
-        Self { writer: Box::new(writer), users: HashMap::new() }
+        Self {
+            writer: Box::new(writer),
+            users: HashMap::new(),
+        }
     }
 
     pub fn write(&mut self, value: &Value) -> io::Result<()> {
@@ -180,7 +183,6 @@ pub fn cleanup_old_logs(
     Ok(removed)
 }
 
-
 #[cfg(test)]
 mod reusable_sink_tests {
     use super::ChatMetaWriter;
@@ -194,7 +196,9 @@ mod reusable_sink_tests {
             self.0.lock().unwrap().extend_from_slice(bytes);
             Ok(bytes.len())
         }
-        fn flush(&mut self) -> std::io::Result<()> { Ok(()) }
+        fn flush(&mut self) -> std::io::Result<()> {
+            Ok(())
+        }
     }
 
     #[test]
