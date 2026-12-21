@@ -4,7 +4,7 @@
 //! subscription creation, reconnection policy, logging, and event processing
 //! remain responsibilities of the embedding application.
 
-use futures_util::Stream;
+use futures_util::{Stream, StreamExt};
 use serde_json::Value;
 use std::fmt::Display;
 use tokio::net::TcpStream;
