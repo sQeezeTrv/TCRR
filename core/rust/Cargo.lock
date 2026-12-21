@@ -1208,7 +1208,6 @@ name = "tcrr-core"
 version = "0.1.0"
 dependencies = [
  "chrono",
- "tcrr-event-core",
  "fs2",
  "futures-util",
  "md-5",
