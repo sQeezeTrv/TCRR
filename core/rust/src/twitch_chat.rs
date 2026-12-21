@@ -1,7 +1,9 @@
 //! Twitch EventSub chat runtime replacing the TwitchIO chat path.
 use crate::{
+    chat_processor::{classify_command, ChatCommand},
     config::Settings,
     control,
+    event_bus::{AppEvent, EventBus},
     eventsub::{parse_server_message, ServerMessage},
     helix::HelixClient,
     oauth::TwitchOAuth,
@@ -341,7 +343,17 @@ async fn process_control_commands(
     true
 }
 
+/// Backwards-compatible TCRR entry point. Events are ignored unless a caller
+/// explicitly supplies an EventBus through `run_with_event_bus`.
 pub async fn run(settings: Settings) -> Result<(), String> {
+    run_with_event_bus(settings, EventBus::new()).await
+}
+
+/// Run the existing TCRR runtime while publishing transport-neutral events.
+///
+/// External applications can subscribe to the supplied bus before calling
+/// this function. The legacy `run` API remains unchanged.
+pub async fn run_with_event_bus(settings: Settings, event_bus: EventBus) -> Result<(), String> {
     if let Err(e) = crate::setup::configure_file_log(settings.log_file.as_deref()) {
         runtime_error!("Не удалось открыть файл лога: {e}");
     }
@@ -689,6 +701,15 @@ pub async fn run(settings: Settings) -> Result<(), String> {
             runtime_info!("Подписка EventSub на чат #{channel} оформлена.");
         }
         crate::setup::runtime_status("connected");
+        event_bus.publish(AppEvent::new(
+            "twitch.eventsub",
+            "connection.connected",
+            json!({
+                "channel": channel,
+                "owner_id": owner_id,
+                "session_id": session_id,
+            }),
+        ));
         let mut keepalive_timeout = Duration::from_secs(keepalive_timeout_seconds.max(10));
         let mut last_event = Instant::now();
         let mut reconnecting = false;
@@ -967,47 +988,66 @@ pub async fn run(settings: Settings) -> Result<(), String> {
                                     runtime_info!("{message}");
                                 }
                             }
-                            let authorized = message.chatter_id == owner_id
-                                || message.badges.iter().any(|badge| {
-                                    badge.first().is_some_and(|role| role == "broadcaster" || role == "moderator")
-                                });
-                            let reply = if message.text.trim() == "!up"
-                                && up_last.elapsed() >= Duration::from_secs(5)
-                            {
-                                up_last = Instant::now();
-                                let elapsed = started.elapsed().as_secs();
-                                let recording_status = if state.lock().await.is_some() { " | REC ON" } else { "" };
-                                Some(format!(
-                                    "BOT UP {}H {}M {}S{}",
-                                    elapsed / 3600,
-                                    (elapsed % 3600) / 60,
-                                    elapsed % 60,
-                                    recording_status,
-                                ))
-                            } else if message.text.trim() == "!rec" && authorized {
-                                if state.lock().await.is_some() {
-                                    auto_started = false;
-                                    let result = end_recording(&state).await;
-                                    if let Some(message) = result.as_deref() {
-                                        // Keep the GUI's recording state in sync when the
-                                        // recording is stopped from Twitch chat.
-                                        runtime_info!("{message}");
-                                    }
-                                    result
-                                } else {
-                                    match begin_recording(&settings, &channel, &token, &state).await {
-                                        Ok(message) => {
-                                            // The Python adapter tracks lifecycle events from stdout.
+                            event_bus.publish(AppEvent::new(
+                                "twitch.eventsub",
+                                "chat.message",
+                                json!({
+                                    "message_id": message.message_id,
+                                    "broadcaster_id": message.broadcaster_id,
+                                    "chatter_id": message.chatter_id,
+                                    "login": message.login,
+                                    "display_name": message.display_name,
+                                    "color": message.color,
+                                    "badges": message.badges,
+                                    "text": message.text,
+                                }),
+                            ));
+
+                            let command = classify_command(
+                                &message.text,
+                                &message.chatter_id,
+                                &owner_id,
+                                &message.badges,
+                            );
+                            let reply = match command {
+                                ChatCommand::Status if up_last.elapsed() >= Duration::from_secs(5) => {
+                                    up_last = Instant::now();
+                                    let elapsed = started.elapsed().as_secs();
+                                    let recording_status = if state.lock().await.is_some() { " | REC ON" } else { "" };
+                                    Some(format!(
+                                        "BOT UP {}H {}M {}S{}",
+                                        elapsed / 3600,
+                                        (elapsed % 3600) / 60,
+                                        elapsed % 60,
+                                        recording_status,
+                                    ))
+                                }
+                                ChatCommand::ToggleRecording { authorized: true } => {
+                                    if state.lock().await.is_some() {
+                                        auto_started = false;
+                                        let result = end_recording(&state).await;
+                                        if let Some(message) = result.as_deref() {
+                                            // Keep the GUI's recording state in sync when the
+                                            // recording is stopped from Twitch chat.
                                             runtime_info!("{message}");
-                                            Some(message)
                                         }
-                                        Err(error) => Some(format!(
-                                            "Не удалось начать запись: {error}"
-                                        )),
+                                        result
+                                    } else {
+                                        match begin_recording(&settings, &channel, &token, &state).await {
+                                            Ok(message) => {
+                                                // The Python adapter tracks lifecycle events from stdout.
+                                                runtime_info!("{message}");
+                                                Some(message)
+                                            }
+                                            Err(error) => Some(format!(
+                                                "Не удалось начать запись: {error}"
+                                            )),
+                                        }
                                     }
                                 }
-                            } else {
-                                None
+                                ChatCommand::Status
+                                | ChatCommand::ToggleRecording { authorized: false }
+                                | ChatCommand::None => None,
                             };
                             if let Some(reply) = reply {
                                 if let Err(error) = bot_helix
@@ -1037,6 +1077,11 @@ pub async fn run(settings: Settings) -> Result<(), String> {
                 }
             }
         }
+        event_bus.publish(AppEvent::new(
+            "twitch.eventsub",
+            "connection.disconnected",
+            json!({ "channel": channel, "reconnecting": true }),
+        ));
         crate::setup::runtime_status("reconnecting");
         if !reconnecting {
             needs_subscription = true;
