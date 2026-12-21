@@ -9,6 +9,7 @@ pub mod bootstrap;
 pub mod config;
 pub mod control;
 pub mod database;
+pub mod event_bus;
 pub mod eventsub;
 pub mod helix;
 pub mod oauth;
