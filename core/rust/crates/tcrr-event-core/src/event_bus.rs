@@ -24,11 +24,7 @@ pub struct AppEvent {
 
 impl AppEvent {
     /// Create an event and timestamp it at the point of construction.
-    pub fn new(
-        source: impl Into<String>,
-        event_type: impl Into<String>,
-        payload: Value,
-    ) -> Self {
+    pub fn new(source: impl Into<String>, event_type: impl Into<String>, payload: Value) -> Self {
         let timestamp_ms = SystemTime::now()
             .duration_since(UNIX_EPOCH)
             .unwrap_or_default()
