@@ -9,6 +9,7 @@ path = "src/lib.rs"
 
 [dependencies]
 tcrr-eventsub-transport = { path = "crates/tcrr-eventsub-transport" }
+tcrr-eventsub-transport = { path = "crates/tcrr-eventsub-transport" }
 tcrr-chat-storage = { path = "crates/tcrr-chat-storage" }
 tcrr-event-core = { path = "crates/tcrr-event-core" }
 rusqlite = { version = "0.32", features = ["bundled"] }
