@@ -10,9 +10,8 @@ use crate::{
     oauth::TwitchOAuth,
     stats::StreamStats,
 };
-use futures_util::{SinkExt, Stream, StreamExt};
+use futures_util::{SinkExt, StreamExt};
 use serde_json::{json, Value};
-use std::fmt::Display;
 use std::{
     collections::{HashSet, VecDeque},
     io::Write,
@@ -24,9 +23,8 @@ use tokio::{
     sync::{mpsc, Mutex},
     time::interval,
 };
-use tokio_tungstenite::{connect_async, tungstenite::Message};
+use tokio_tungstenite::tungstenite::Message;
 
-const EVENTSUB_URL: &str = "wss://eventsub.wss.twitch.tv/ws";
 
 macro_rules! runtime_info {
     ($($arg:tt)*) => { crate::setup::info(format!($($arg)*)) };
@@ -94,30 +92,6 @@ fn chat_name(display: &str, login: &str) -> String {
         format!("{display} ({login})")
     } else {
         display.to_string()
-    }
-}
-
-async fn read_eventsub_welcome<S, E>(read: &mut S) -> Result<(String, u64), String>
-where
-    S: Stream<Item = Result<Message, E>> + Unpin,
-    E: Display,
-{
-    loop {
-        let frame = read
-            .next()
-            .await
-            .ok_or("EventSub closed before welcome")?
-            .map_err(|error| error.to_string())?;
-        if let Message::Text(text) = frame {
-            let value: Value = serde_json::from_str(&text).map_err(|e| e.to_string())?;
-            if let ServerMessage::Welcome {
-                session_id,
-                keepalive_timeout_seconds,
-            } = parse_server_message(&value)?
-            {
-                return Ok((session_id, keepalive_timeout_seconds));
-            }
-        }
     }
 }
 
@@ -576,10 +550,12 @@ pub async fn run_with_event_bus(settings: Settings, event_bus: EventBus) -> Resu
                 continue;
             }
         }
-        let websocket_url = next_url.take().unwrap_or_else(|| EVENTSUB_URL.to_string());
+        let websocket_url = next_url
+            .take()
+            .unwrap_or_else(|| crate::eventsub_transport::DEFAULT_EVENTSUB_URL.to_string());
         crate::setup::runtime_status("connecting");
         runtime_info!("Подключение к Twitch EventSub для #{channel}...");
-        let (stream, _) = match connect_async(&websocket_url).await {
+        let stream = match crate::eventsub_transport::connect(&websocket_url).await {
             Ok(connection) => connection,
             Err(e) => {
                 crate::setup::runtime_status("reconnecting");
@@ -612,7 +588,7 @@ pub async fn run_with_event_bus(settings: Settings, event_bus: EventBus) -> Resu
         };
         let (mut write, mut read) = stream.split();
         let welcome =
-            match tokio::time::timeout(Duration::from_secs(10), read_eventsub_welcome(&mut read))
+            match tokio::time::timeout(Duration::from_secs(10), crate::eventsub_transport::read_welcome(&mut read))
                 .await
             {
                 Ok(Ok(welcome)) => welcome,
@@ -912,12 +888,12 @@ pub async fn run_with_event_bus(settings: Settings, event_bus: EventBus) -> Resu
                         Ok(ServerMessage::Keepalive | ServerMessage::Welcome { .. } | ServerMessage::Other) => {}
                         Ok(ServerMessage::Reconnect(url)) => {
                             runtime_info!("Twitch EventSub запросил reconnect.");
-                            match connect_async(&url).await {
-                                Ok((new_stream, _)) => {
+                            match crate::eventsub_transport::connect(&url).await {
+                                Ok(new_stream) => {
                                     let (new_write, mut new_read) = new_stream.split();
                                     match tokio::time::timeout(
                                         Duration::from_secs(10),
-                                        read_eventsub_welcome(&mut new_read),
+                                        crate::eventsub_transport::read_welcome(&mut new_read),
                                     )
                                     .await
                                     {
