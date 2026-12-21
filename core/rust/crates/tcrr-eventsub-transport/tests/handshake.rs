@@ -1,6 +1,6 @@
 use futures_util::stream;
-use tokio_tungstenite::tungstenite::Message;
 use tcrr_eventsub_transport::read_welcome;
+use tokio_tungstenite::tungstenite::Message;
 
 #[tokio::test]
 async fn reads_a_welcome_frame_from_a_caller_owned_stream() {
