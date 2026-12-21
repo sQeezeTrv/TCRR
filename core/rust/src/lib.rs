@@ -20,3 +20,4 @@ pub mod twitch_chat;
 
 pub use tcrr_chat_storage::{archive, recording};
 pub use tcrr_event_core::{chat_processor, event_bus, eventsub};
+pub use tcrr_eventsub_transport as eventsub_transport;
