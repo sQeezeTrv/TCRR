@@ -19,3 +19,4 @@ pub mod service;
 pub mod setup;
 pub mod stats;
 pub mod twitch_chat;
+pub mod module_adapter;
