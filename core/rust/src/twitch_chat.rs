@@ -892,6 +892,13 @@ pub async fn run_with_event_bus(settings: Settings, event_bus: EventBus) -> Resu
                         Message::Close(_) => break,
                         _ => continue,
                     };
+                    // Forward the complete decoded EventSub payload before applying
+                    // TCRR-specific filtering or command/recording behavior.
+                    event_bus.publish(AppEvent::new(
+                        "twitch.eventsub",
+                        "eventsub.message",
+                        value.clone(),
+                    ));
                     match parse_server_message(&value) {
                         Ok(ServerMessage::Keepalive | ServerMessage::Welcome { .. } | ServerMessage::Other) => {}
                         Ok(ServerMessage::Reconnect(url)) => {
