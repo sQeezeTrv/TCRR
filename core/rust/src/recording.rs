@@ -51,10 +51,16 @@ impl ChatMetaWriter {
             users: HashMap::new(),
         })
     }
+    /// Build a metadata writer over any owned output sink (file, buffer, pipe, etc.).
+    /// The caller controls where the metadata is stored or transmitted.
+    pub fn from_writer(writer: impl Write + Send + 'static) -> Self {
+        Self { writer: Box::new(writer), users: HashMap::new() }
+    }
+
     pub fn write(&mut self, value: &Value) -> io::Result<()> {
-        serde_json::to_writer(&mut self.file, value)?;
-        self.file.write_all(b"\n")?;
-        self.file.flush()
+        serde_json::to_writer(&mut self.writer, value)?;
+        self.writer.write_all(b"\n")?;
+        self.writer.flush()
     }
     pub fn user(
         &mut self,
