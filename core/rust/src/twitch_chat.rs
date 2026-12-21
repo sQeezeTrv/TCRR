@@ -185,7 +185,7 @@ async fn begin_recording(
         };
         if let Some(active) = state.lock().await.as_mut() {
             if active.path == path {
-                let _ = active.meta.write(&json!({"t":"badges","sets":sets}));
+                let _ = active.meta.write_record(&json!({"t":"badges","sets":sets}));
             }
         }
     });
