@@ -9,6 +9,7 @@ pub mod config;
 pub mod control;
 pub mod database;
 pub mod helix;
+pub mod module_adapter;
 pub mod oauth;
 pub mod paths;
 pub mod runner;
@@ -16,7 +17,6 @@ pub mod service;
 pub mod setup;
 pub mod stats;
 pub mod twitch_chat;
-pub mod module_adapter;
 
-pub use tcrr_event_core::{chat_processor, event_bus, eventsub};
 pub use tcrr_chat_storage::{archive, recording};
+pub use tcrr_event_core::{chat_processor, event_bus, eventsub};
