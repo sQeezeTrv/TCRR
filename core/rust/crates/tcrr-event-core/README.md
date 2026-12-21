@@ -17,6 +17,7 @@ From another Rust project, use a local path:
 ```toml
 [dependencies]
 tcrr-event-core = { path = "../path/to/TCRR/core/rust/crates/tcrr-event-core" }
+serde_json = "1"
 ```
 
 Or, after publishing the crate, depend on its registry version.
