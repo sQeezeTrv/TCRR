@@ -1,0 +1,13 @@
+[package]
+name = "tcrr-eventsub-transport"
+version = "0.1.0"
+edition = "2021"
+description = "Reusable low-level Twitch EventSub WebSocket transport"
+license = "MIT"
+
+[dependencies]
+futures-util = "0.3"
+serde_json = "1"
+tokio = { version = "1", features = ["net"] }
+tokio-tungstenite = { version = "0.26", features = ["rustls-tls-webpki-roots"] }
+tcrr-event-core = { path = "../tcrr-event-core" }
