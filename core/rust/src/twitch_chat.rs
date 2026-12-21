@@ -25,7 +25,6 @@ use tokio::{
 };
 use tokio_tungstenite::tungstenite::Message;
 
-
 macro_rules! runtime_info {
     ($($arg:tt)*) => { crate::setup::info(format!($($arg)*)) };
 }
@@ -593,64 +592,64 @@ pub async fn run_with_event_bus(settings: Settings, event_bus: EventBus) -> Resu
         )
         .await
         {
-                Ok(Ok(welcome)) => welcome,
-                Ok(Err(error)) => {
-                    crate::setup::runtime_status("reconnecting");
-                    runtime_error!("EventSub welcome не получен: {error}; переподключаюсь.");
-                    needs_subscription = true;
-                    tokio::select! {
-                        signal = &mut shutdown => {
-                            signal?;
-                            if let Some(message) = end_recording(&state).await {
-                                runtime_info!("{message}");
-                            }
-                            return Ok(());
+            Ok(Ok(welcome)) => welcome,
+            Ok(Err(error)) => {
+                crate::setup::runtime_status("reconnecting");
+                runtime_error!("EventSub welcome не получен: {error}; переподключаюсь.");
+                needs_subscription = true;
+                tokio::select! {
+                    signal = &mut shutdown => {
+                        signal?;
+                        if let Some(message) = end_recording(&state).await {
+                            runtime_info!("{message}");
                         }
-                        _ = tokio::time::sleep(Duration::from_secs(5)) => {}
-                    }
-                    if !process_control_commands(
-                        &settings,
-                        &channel,
-                        &token,
-                        &state,
-                        process_start,
-                        &mut auto_started,
-                    )
-                    .await
-                    {
                         return Ok(());
                     }
-                    continue;
+                    _ = tokio::time::sleep(Duration::from_secs(5)) => {}
                 }
-                Err(_) => {
-                    crate::setup::runtime_status("reconnecting");
-                    runtime_error!("Время ожидания EventSub welcome истекло; переподключаюсь.");
-                    needs_subscription = true;
-                    tokio::select! {
-                        signal = &mut shutdown => {
-                            signal?;
-                            if let Some(message) = end_recording(&state).await {
-                                runtime_info!("{message}");
-                            }
-                            return Ok(());
+                if !process_control_commands(
+                    &settings,
+                    &channel,
+                    &token,
+                    &state,
+                    process_start,
+                    &mut auto_started,
+                )
+                .await
+                {
+                    return Ok(());
+                }
+                continue;
+            }
+            Err(_) => {
+                crate::setup::runtime_status("reconnecting");
+                runtime_error!("Время ожидания EventSub welcome истекло; переподключаюсь.");
+                needs_subscription = true;
+                tokio::select! {
+                    signal = &mut shutdown => {
+                        signal?;
+                        if let Some(message) = end_recording(&state).await {
+                            runtime_info!("{message}");
                         }
-                        _ = tokio::time::sleep(Duration::from_secs(5)) => {}
-                    }
-                    if !process_control_commands(
-                        &settings,
-                        &channel,
-                        &token,
-                        &state,
-                        process_start,
-                        &mut auto_started,
-                    )
-                    .await
-                    {
                         return Ok(());
                     }
-                    continue;
+                    _ = tokio::time::sleep(Duration::from_secs(5)) => {}
                 }
-            };
+                if !process_control_commands(
+                    &settings,
+                    &channel,
+                    &token,
+                    &state,
+                    process_start,
+                    &mut auto_started,
+                )
+                .await
+                {
+                    return Ok(());
+                }
+                continue;
+            }
+        };
         let (session_id, keepalive_timeout_seconds) = welcome;
         if needs_subscription {
             if let Err(error) = bot_helix
