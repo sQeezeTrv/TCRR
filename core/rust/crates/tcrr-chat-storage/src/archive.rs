@@ -36,11 +36,13 @@ fn chat_regex() -> &'static Regex {
 /// Parse one line in the default TCRR-compatible chat format.
 pub fn parse_message_line(line: &str) -> Option<Message> {
     let c = chat_regex().captures(line)?;
-    let stamp = NaiveDateTime::parse_from_str(
-        &format!("{} {}", &c[1], &c[2]),
-        "%Y-%m-%d %H:%M:%S",
-    ).ok()?;
-    Some(Message { stamp, user: c[3].trim().into(), text: c[4].into() })
+    let stamp =
+        NaiveDateTime::parse_from_str(&format!("{} {}", &c[1], &c[2]), "%Y-%m-%d %H:%M:%S").ok()?;
+    Some(Message {
+        stamp,
+        user: c[3].trim().into(),
+        text: c[4].into(),
+    })
 }
 
 /// Visit messages from any buffered input. This lets embedding applications
@@ -50,9 +52,14 @@ pub fn visit_reader(
     mut visit: impl FnMut(Message) -> bool,
 ) -> io::Result<()> {
     for line in reader.lines() {
-        let line = match line { Ok(value) => value, Err(_) => continue };
+        let line = match line {
+            Ok(value) => value,
+            Err(_) => continue,
+        };
         if let Some(message) = parse_message_line(&line) {
-            if !visit(message) { break; }
+            if !visit(message) {
+                break;
+            }
         }
     }
     Ok(())
