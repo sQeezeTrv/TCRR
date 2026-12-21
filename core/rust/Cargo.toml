@@ -8,6 +8,7 @@ name = "tcrr_core"
 path = "src/lib.rs"
 
 [dependencies]
+tcrr-chat-storage = { path = "crates/tcrr-chat-storage" }
 tcrr-event-core = { path = "crates/tcrr-event-core" }
 rusqlite = { version = "0.32", features = ["bundled"] }
 reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] }
