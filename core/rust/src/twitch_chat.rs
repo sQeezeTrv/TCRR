@@ -6,8 +6,8 @@ use crate::{
     event_bus::{AppEvent, EventBus},
     eventsub::{parse_server_message, ServerMessage},
     helix::HelixClient,
-    oauth::TwitchOAuth,
     module_adapter,
+    oauth::TwitchOAuth,
     stats::StreamStats,
 };
 use futures_util::{SinkExt, Stream, StreamExt};
@@ -133,19 +133,25 @@ async fn begin_recording(
         .as_ref()
         .map(|r| [r.path.clone()].into_iter().collect())
         .unwrap_or_default();
-    module_adapter::cleanup_old_recordings(&settings.recordings_dir, settings.max_log_age_days, &active)
-        .map_err(|e| e.to_string())?;
-    let recording = module_adapter::create_recording(&settings.recordings_dir, channel, &settings.owner_id)
-        .map_err(|e| e.to_string())?;
+    module_adapter::cleanup_old_recordings(
+        &settings.recordings_dir,
+        settings.max_log_age_days,
+        &active,
+    )
+    .map_err(|e| e.to_string())?;
+    let recording =
+        module_adapter::create_recording(&settings.recordings_dir, channel, &settings.owner_id)
+            .map_err(|e| e.to_string())?;
     let module_adapter::ModuleRecording { file, path } = recording;
-    let meta = match module_adapter::ModuleMetadataWriter::open(module_adapter::metadata_path(&path)) {
-        Ok(m) => m,
-        Err(e) => {
-            drop(file);
-            let _ = std::fs::remove_file(&path);
-            return Err(e.to_string());
-        }
-    };
+    let meta =
+        match module_adapter::ModuleMetadataWriter::open(module_adapter::metadata_path(&path)) {
+            Ok(m) => m,
+            Err(e) => {
+                drop(file);
+                let _ = std::fs::remove_file(&path);
+                return Err(e.to_string());
+            }
+        };
     let filename = path
         .file_name()
         .unwrap_or_default()
@@ -213,7 +219,10 @@ async fn end_recording(state: &RecordingState) -> Option<String> {
         .map_err(|error| error.to_string())
         .and_then(|result| result.map_err(|error| error.to_string()));
     Some(match hashes {
-        Ok(hashes) => format!("Запись остановлена: {filename} | SHA256: {} | MD5: {}", hashes.sha256, hashes.md5),
+        Ok(hashes) => format!(
+            "Запись остановлена: {filename} | SHA256: {} | MD5: {}",
+            hashes.sha256, hashes.md5
+        ),
         Err(e) => format!("Запись остановлена: {filename} | ошибка хэша: {e}"),
     })
 }
