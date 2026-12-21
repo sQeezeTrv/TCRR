@@ -587,10 +587,12 @@ pub async fn run_with_event_bus(settings: Settings, event_bus: EventBus) -> Resu
             }
         };
         let (mut write, mut read) = stream.split();
-        let welcome =
-            match tokio::time::timeout(Duration::from_secs(10), crate::eventsub_transport::read_welcome(&mut read))
-                .await
-            {
+        let welcome = match tokio::time::timeout(
+            Duration::from_secs(10),
+            crate::eventsub_transport::read_welcome(&mut read),
+        )
+        .await
+        {
                 Ok(Ok(welcome)) => welcome,
                 Ok(Err(error)) => {
                     crate::setup::runtime_status("reconnecting");
