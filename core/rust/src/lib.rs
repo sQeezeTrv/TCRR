@@ -9,9 +9,6 @@ pub mod bootstrap;
 pub mod config;
 pub mod control;
 pub mod database;
-
-
-
 pub mod helix;
 pub mod oauth;
 pub mod paths;
