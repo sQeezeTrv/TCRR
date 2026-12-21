@@ -230,6 +230,7 @@ async fn authorize_role(role: String, settings: Settings) {
         }
     };
     let result = match TwitchOAuth::new()
+        .with_logger(|message| crate::setup::info(message))
         .device_code_login(&settings.client_id, scopes)
         .await
     {

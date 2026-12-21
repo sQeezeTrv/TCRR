@@ -98,7 +98,7 @@ impl StreamStats {
         }
     }
 
-    fn load_from_path(path: &Path) -> Result<Self, String> {
+    pub fn load_from_path(path: &Path) -> Result<Self, String> {
         let bytes = match fs::read(path) {
             Ok(bytes) => bytes,
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
@@ -156,7 +156,7 @@ impl StreamStats {
         Ok(stats)
     }
 
-    fn save_to_path(&self, path: &Path) -> Result<(), String> {
+    pub fn save_to_path(&self, path: &Path) -> Result<(), String> {
         if let Some(parent) = path.parent() {
             fs::create_dir_all(parent).map_err(|e| e.to_string())?;
         }

@@ -217,3 +217,16 @@ mod tests {
         );
     }
 }
+
+/// Load stream statistics from an application-selected file.
+pub fn load_stream_stats(path: impl AsRef<Path>) -> Result<crate::stats::StreamStats, String> {
+    crate::stats::StreamStats::load_from_path(path.as_ref())
+}
+
+/// Persist stream statistics to an application-selected file.
+pub fn save_stream_stats(
+    stats: &crate::stats::StreamStats,
+    path: impl AsRef<Path>,
+) -> Result<(), String> {
+    stats.save_to_path(path.as_ref())
+}

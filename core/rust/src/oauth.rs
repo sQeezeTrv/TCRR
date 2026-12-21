@@ -51,6 +51,7 @@ pub struct TwitchOAuth {
     device_slow_down: Duration,
     device_expiry: Option<Duration>,
     open_browser: bool,
+    logger: std::sync::Arc<dyn Fn(&str) + Send + Sync>,
 }
 impl Default for TwitchOAuth {
     fn default() -> Self {
@@ -69,6 +70,7 @@ impl TwitchOAuth {
             device_slow_down: Duration::from_secs(5),
             device_expiry: None,
             open_browser: true,
+            logger: std::sync::Arc::new(|_| {}),
         }
     }
 
@@ -90,6 +92,16 @@ impl TwitchOAuth {
         self.device_slow_down = slow_down_increment;
         self.device_expiry = Some(expiry);
         self
+    }
+
+    /// Route informational messages to an application-owned logger.
+    pub fn with_logger(mut self, logger: impl Fn(&str) + Send + Sync + 'static) -> Self {
+        self.logger = std::sync::Arc::new(logger);
+        self
+    }
+
+    fn log(&self, message: impl AsRef<str>) {
+        (self.logger)(message.as_ref());
     }
 
     /// Disable launching an external browser (for headless integration tests).
@@ -170,7 +182,7 @@ impl TwitchOAuth {
                 "Twitch returned an incomplete Device Code response.".into(),
             ));
         }
-        crate::setup::info(format!(
+        self.log(format!(
             "Авторизация Twitch: откройте {} и введите код {}",
             payload["verification_uri"].as_str().unwrap_or(""),
             payload["user_code"].as_str().unwrap_or("")
@@ -200,7 +212,7 @@ impl TwitchOAuth {
             let response = match response {
                 Ok(response) => response,
                 Err(error) => {
-                    crate::setup::info(format!(
+                    self.log(format!(
                         "Временная ошибка сети при ожидании авторизации Twitch: {error}"
                     ));
                     continue;
@@ -210,14 +222,14 @@ impl TwitchOAuth {
             let mut result: Value = match response.json().await {
                 Ok(result) => result,
                 Err(error) => {
-                    crate::setup::info(format!(
+                    self.log(format!(
                         "Twitch вернул временно нечитаемый ответ авторизации: {error}"
                     ));
                     continue;
                 }
             };
             if status == StatusCode::TOO_MANY_REQUESTS || status.is_server_error() {
-                crate::setup::info(format!(
+                self.log(format!(
                     "Twitch временно недоступен при авторизации (HTTP {status}); повторяю."
                 ));
                 continue;
