@@ -27,7 +27,9 @@ pub fn classify_command(
 
     let authorized = !broadcaster_id.is_empty() && chatter_id == broadcaster_id
         || badges.iter().any(|badge| {
-            badge.first().is_some_and(|role| role == "broadcaster" || role == "moderator")
+            badge
+                .first()
+                .is_some_and(|role| role == "broadcaster" || role == "moderator")
         });
     ChatCommand::ToggleRecording { authorized }
 }
