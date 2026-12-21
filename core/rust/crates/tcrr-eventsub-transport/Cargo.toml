@@ -11,3 +11,6 @@ serde_json = "1"
 tokio = { version = "1", features = ["net"] }
 tokio-tungstenite = { version = "0.26", features = ["rustls-tls-webpki-roots"] }
 tcrr-event-core = { path = "../tcrr-event-core" }
+
+[dev-dependencies]
+tokio = { version = "1", features = ["macros", "rt"] }
