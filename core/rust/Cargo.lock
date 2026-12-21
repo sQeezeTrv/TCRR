@@ -1204,13 +1204,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "tcrr-event-core"
-version = "0.1.0"
-dependencies = [
- "serde_json",
-]
-
-[[package]]
 name = "tcrr-core"
 version = "0.1.0"
 dependencies = [
@@ -1226,9 +1219,17 @@ dependencies = [
  "serde_json",
  "sha1",
  "sha2",
+ "tcrr-event-core",
  "tempfile",
  "tokio",
  "tokio-tungstenite",
+]
+
+[[package]]
+name = "tcrr-event-core"
+version = "0.1.0"
+dependencies = [
+ "serde_json",
 ]
 
 [[package]]
