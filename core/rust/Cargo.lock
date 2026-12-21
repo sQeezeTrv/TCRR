@@ -1228,6 +1228,7 @@ dependencies = [
  "sha1",
  "tcrr-chat-storage",
  "tcrr-event-core",
+ "tcrr-eventsub-transport",
  "tempfile",
  "tokio",
  "tokio-tungstenite",
@@ -1238,6 +1239,17 @@ name = "tcrr-event-core"
 version = "0.1.0"
 dependencies = [
  "serde_json",
+]
+
+[[package]]
+name = "tcrr-eventsub-transport"
+version = "0.1.0"
+dependencies = [
+ "futures-util",
+ "serde_json",
+ "tcrr-event-core",
+ "tokio",
+ "tokio-tungstenite",
 ]
 
 [[package]]
