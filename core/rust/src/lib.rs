@@ -9,9 +9,9 @@ pub mod bootstrap;
 pub mod config;
 pub mod control;
 pub mod database;
-pub mod event_bus;
-pub mod chat_processor;
-pub mod eventsub;
+
+
+
 pub mod helix;
 pub mod oauth;
 pub mod paths;
@@ -22,3 +22,5 @@ pub mod setup;
 pub mod stats;
 pub mod twitch_chat;
 pub mod module_adapter;
+
+pub use tcrr_event_core::{chat_processor, event_bus, eventsub};
