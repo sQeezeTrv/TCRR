@@ -41,13 +41,13 @@ pub fn meta_path_for(path: impl AsRef<Path>) -> PathBuf {
 }
 
 pub struct ChatMetaWriter {
-    file: File,
+    writer: Box<dyn Write + Send>,
     users: HashMap<String, (String, Vec<Value>)>,
 }
 impl ChatMetaWriter {
     pub fn open(path: impl AsRef<Path>) -> io::Result<Self> {
         Ok(Self {
-            file: OpenOptions::new().create(true).append(true).open(path)?,
+            writer: Box::new(OpenOptions::new().create(true).append(true).open(path)?),
             users: HashMap::new(),
         })
     }
@@ -172,4 +172,32 @@ pub fn cleanup_old_logs(
         }
     }
     Ok(removed)
+}
+
+
+#[cfg(test)]
+mod reusable_sink_tests {
+    use super::ChatMetaWriter;
+    use serde_json::json;
+    use std::sync::{Arc, Mutex};
+
+    #[derive(Clone, Default)]
+    struct SharedBuffer(Arc<Mutex<Vec<u8>>>);
+    impl std::io::Write for SharedBuffer {
+        fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
+            self.0.lock().unwrap().extend_from_slice(bytes);
+            Ok(bytes.len())
+        }
+        fn flush(&mut self) -> std::io::Result<()> { Ok(()) }
+    }
+
+    #[test]
+    fn metadata_writer_accepts_a_caller_owned_sink() {
+        let sink = SharedBuffer::default();
+        let output = sink.0.clone();
+        let mut writer = ChatMetaWriter::from_writer(sink);
+        writer.write(&json!({"t":"custom","value":42})).unwrap();
+        let text = String::from_utf8(output.lock().unwrap().clone()).unwrap();
+        assert_eq!(text, "{\\"t\\":\\"custom\\",\\"value\\":42}\\n");
+    }
 }
